@@ -77,7 +77,7 @@ export const useGeofenceStore = defineStore('Geofence', () => {
 
 		startEdit(fence: Geofence) {
 			editingGeofence.value = fence;
-			router.push('fence');
+			router.push('/fence');
 		},
 		cancelEdit() {
 			editingGeofence.value = undefined;
