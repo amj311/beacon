@@ -1,8 +1,9 @@
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import type { Coords } from '@core/utils/geoUtils';
 import MapView from '@/views/MapView.vue';
 import { useRouter } from 'vue-router';
+import { useShareStore } from './shares.store';
 
 type MapStateHandler = {
 	onClick: (e: L.LeafletMouseEvent) => void,
@@ -11,6 +12,7 @@ type MapStateHandler = {
 export const useMapStore = defineStore('map', () => {
 	const mapRef = ref<InstanceType<typeof MapView>>();
 	const selectedShareDeviceId = ref(location.pathname.split('/select/')[1] || '');
+	const selectedShare = computed(() => useShareStore().sharedToDevice.find(s => s.deviceId === selectedShareDeviceId.value));
 	const centerCoords = ref<Coords | null>();
 
 	const focusMode = ref(false);
@@ -36,6 +38,7 @@ export const useMapStore = defineStore('map', () => {
 		},
 
 		selectedShareDeviceId,
+		selectedShare,
 		selectShare(deviceId: string | null) {
 			router.push(deviceId ? ('/select/' + deviceId) : '/');
 		},

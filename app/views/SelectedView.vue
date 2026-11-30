@@ -2,54 +2,31 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, nextTick } from 'vue';
 // import UpsertLocationShareModal from '@/components/UpsertLocationShareModal.vue';
-import SettingsDrawerModal from '@/components/SettingsDrawerModal.vue';
 import Button from 'primevue/button';
 import { useUserStore } from '@/stores/user.store';
-import { useSettingsStore } from '@/stores/settings.store';
-import { useDeviceStore } from '@/stores/device.store';
 import { useShareStore } from '@/stores/shares.store';
-import ShareInitDrawer from '@/components/ShareInitDrawer.vue';
 import DrawerModal from '@/components/utils/DrawerModal.vue';
 import ProfileAvatar from '@/components/ProfileAvatar.vue';
-import ProfileEditDrawer from '@/components/ProfileEditDrawer.vue';
-import Icon from '@/components/utils/Icon.vue';
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { useMapStore } from '@/stores/map.store';
-import { reverseGeocode } from '@/utils/reverseGeocode';
-import type { Coords } from '@core/utils/geoUtils';
 import Async from '@/components/utils/Async.vue';
 import { wait } from '@core/utils/miscUtils';
-import type { Geofence, HydratedShare, TimelineNode } from '@core/models/LocationShare';
+import type { Geofence } from '@core/models/LocationShare';
 import { ago } from '@core/utils/timeUtils';
 import { useGeofenceStore } from '@/stores/geofences.store';
 
 const userStore = useUserStore();
-const settingsStore = useSettingsStore();
-const deviceStore = useDeviceStore();
-const isLoggedIn = computed(() => userStore.hasAuth);
 
-const profileDrawer = ref<InstanceType<typeof ProfileEditDrawer>>();
-const shareInitDrawer = ref<InstanceType<typeof ShareInitDrawer>>();
-const shareListDrawer = ref<InstanceType<typeof DrawerModal>>();
-
-const route = useRoute();
 const router = useRouter();
-const shareDeviceId = route.params.share_id as string;
-const share = computed(() => useShareStore().sharedToDevice.find(s => s.deviceId === shareDeviceId));
+const shareDeviceId = computed(() => router.currentRoute.value?.params.share_id as string);
+const share = computed(() => useShareStore().sharedToDevice.find(s => s.deviceId === shareDeviceId.value));
 
 watch(() => share.value?.lastPos, (coords) => {
 	if (coords) {
-		useMapStore().selectShare(shareDeviceId);
+		useMapStore().selectShare(shareDeviceId.value);
 		useMapStore().centerOn(coords);
 	}
 }, { deep: true, immediate: true })
-
-async function getCity(node?: TimelineNode | null) {
-	if (!node) return 'Unknown';
-	if (node.cityString) return node.cityString;
-	const address = await reverseGeocode(node);
-	return address?.format('town, state');
-}
 
 const deviceAlerts = ref([] as any);
 function loadDeviceAlerts() {
@@ -132,7 +109,7 @@ function newFence() {
 					<Button v-else icon="pi pi-chevron-down" text severity="secondary" @click.stop="expanded = false" />
 				</div>
 				<div class="flex-row-center text-sm gap-2" v-if="share.lastPos">
-					<Async :load="() => getCity(share?.lastPos)" errorText="Unknown" />
+					<Async :load="() => useGeofenceStore().getLocationName(share?.lastPos)" errorText="Unknown" />
 					{{ ago(share.lastPos.timestamp) }}
 				</div>
 			</div>
@@ -148,7 +125,7 @@ function newFence() {
 				</h3>
 
 				<div v-for="node of share.timeline.slice().reverse().slice(0,5)" class="flex justify-content-between">
-					<Async :load="() => getCity(node)" errorText="Unknown" />
+					<Async :load="() => useGeofenceStore().getLocationName(node)" errorText="Unknown" />
 					<span>{{ ago(node.timestamp) }}</span>
 				</div>
 				<div v-if="share.timeline.length === 0">

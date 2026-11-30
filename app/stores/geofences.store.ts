@@ -1,9 +1,12 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { StorageKeys, StorageService } from '@/services/StorageService';
-import type { Geofence } from '@core/models/LocationShare';
+import type { Geofence, HydratedShare, TimelineNode } from '@core/models/LocationShare';
 import { CryptoUtils } from '@core/utils/crypto';
 import { useRouter } from 'vue-router';
+import { reverseGeocode } from '@/utils/reverseGeocode';
+import { useShareStore } from './shares.store';
+import { distanceInMeters } from '@core/utils/geoUtils';
 
 
 
@@ -36,8 +39,8 @@ export const useGeofenceStore = defineStore('Geofence', () => {
 			geofenceId = String(Math.floor(Math.random() * 1000000000000));
 		}
 		newData.geofence_id = geofenceId;
-		await StorageService.set(StorageKeys.GEOFENCES, geofences.value);
 		geofences.value[geofenceId] = newData as Geofence;
+		await StorageService.set(StorageKeys.GEOFENCES, geofences.value);
 		editingGeofence.value = undefined;
 	};
 
@@ -45,11 +48,33 @@ export const useGeofenceStore = defineStore('Geofence', () => {
 		await StorageService.set(StorageKeys.ALERTS, alerts.value);
 	};
 
+	async function getLocationName(node?: TimelineNode, deviceId?: string) {
+		if (!node) return 'Unknown';
+
+		// find a fence within range
+		for (const fence of Object.values(geofences.value)) {
+			const pointDistance = distanceInMeters(node.latitude, node.longitude, fence.latitude, fence.longitude);
+			if (pointDistance < (node.accuracy || 0) + fence.radius_m) {
+				return fence.name;
+			}
+		}
+
+		if (node.cityString) return node.cityString;
+		const address = await reverseGeocode(node);
+		const formatted = address?.format(['town', 'village', 'city'], 'state');
+		if (formatted && deviceId) {
+			// save for future
+			useShareStore().writeLocationCityString(deviceId, node.timestamp, formatted);
+		}
+		return formatted;
+	}
+
 	return {
 		geofences,
 		isLoading,
 		loadGeofences,
 		editingGeofence,
+
 		startEdit(fence: Geofence) {
 			editingGeofence.value = fence;
 			router.push('fence');
@@ -104,5 +129,6 @@ export const useGeofenceStore = defineStore('Geofence', () => {
 			}
 		},
 
+		getLocationName,
 	};
 });

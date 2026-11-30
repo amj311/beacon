@@ -20,6 +20,7 @@ import { ago } from '@core/utils/timeUtils';
 import type { HydratedShare } from '@core/models/LocationShare';
 import { reverseGeocode } from '@/utils/reverseGeocode';
 import Async from '@/components/utils/Async.vue';
+import { useGeofenceStore } from '@/stores/geofences.store';
 
 const userStore = useUserStore();
 const settingsStore = useSettingsStore();
@@ -42,12 +43,7 @@ onBeforeRouteLeave(async () => {
 	isIn.value = false;
 	await wait(300);
 })
-async function getCity(share?: HydratedShare) {
-	if (share?.lastPos?.cityString) return share.lastPos.cityString;
-	if (!share?.lastPos) return 'Unknown';
-	const address = await reverseGeocode(share.lastPos);
-	return address?.format('town, state');
-}
+
 </script>
 
 
@@ -114,7 +110,7 @@ async function getCity(share?: HydratedShare) {
 				</div>
 				<div class="flex-grow-1" />
 				<div>
-					<Async :load="() => getCity(share)" errorText="Unknown" />
+					<Async :load="() => useGeofenceStore().getLocationName(share.lastPos)" errorText="Unknown" />
 				</div>
 			</Button>
 		</DrawerModal>

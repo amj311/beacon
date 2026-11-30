@@ -45,14 +45,31 @@ class Address {
 		return this.parts[part]?.() || '';
 	}
 
-	format(template: string) {
-		let res = template;
-		for (const part in this.parts) {
-			if (template.includes(part)) {
-				res = res.replaceAll(part, this.getPartValue(part));
+	/**
+	 * Array of template pieces.
+	 * Items matching keys will be replaced, or skipped if not present.
+	 * A nested array will resolve to the first non-empty item.
+	 * All resolved pieces will be joined by ', '
+	 * ['town', 'city'], 'state' => "Seattle, Washington".
+	*/
+	format(...template: Array<string | Array<string>>): string {
+		const resolved: Array<string> = [];
+		for (const templateSection of template) {
+			// resolve a single entry as if it were a one-item array
+			const prioritySections = Array.isArray(templateSection) ? templateSection : [templateSection];
+			for (const section of prioritySections) {
+				if (!(section in this.parts)) {
+					resolved.push(section);
+					break;
+				}
+				const part = this.getPartValue(section);
+				if (part) {
+					resolved.push(part);
+					break;
+				}
 			}
-		}
-		return res;
+		} 
+		return resolved.join(', ');
 	}
 
 	toString(...parts: Array<keyof AddressParts>) {

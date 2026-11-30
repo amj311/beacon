@@ -10,7 +10,7 @@ import { buildDirectionsUrl } from '@core/utils/directionsUtils';
 import { useUserStore } from '@/stores/user.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useDeviceStore } from '@/stores/device.store';
-import type { HydratedShare, LocationShareApi, TimelineNode } from '@core/models/LocationShare';
+import type { HydratedShare, TimelineNode } from '@core/models/LocationShare';
 import { useShareStore } from '@/stores/shares.store';
 import SharePin from '@/views/SharePin.vue';
 import debounce from '@/utils/debounce';
@@ -22,7 +22,7 @@ import { Geolocation } from '@capacitor/geolocation';
 import { CryptoUtils } from '@core/utils/crypto';
 import { Capacitor } from '@capacitor/core';
 import { StorageKeys, StorageService } from '@/services/StorageService';
-import { distanceInMeters } from '@core/utils/geoUtils';
+import { distanceInMeters, type Coords } from '@core/utils/geoUtils';
 import request from '@/services/request';
 import { reverseGeocode } from '@/utils/reverseGeocode';
 import { peek } from '@core/utils/miscUtils';
@@ -64,78 +64,6 @@ const sortedShares = computed(() => {
 //     });
 // });
 
-const selectedShareLayer = ref<L.LayerGroup>();
-
-watch(() => useMapStore().selectedShareDeviceId, (newId, prevId) => {
-    if (prevId) {
-        const prev = pinMarkers.get(prevId);
-        prev?.getElement()?.classList.remove('locationshare-pin--selected');
-        prev?.setZIndexOffset(0);
-		selectedShareLayer.value?.remove();
-    }
-    if (!newId) return;
-    drawSelectedShare(newId);
-});
-
-function drawSelectedShare(newId: string) {
-	selectedShareLayer.value = L.layerGroup();
-	const marker = pinMarkers.get(newId);
-    marker?.getElement()?.classList.add('locationshare-pin--selected');
-    marker?.setZIndexOffset(1000);
-	const share = shares.value.find(s => s.deviceId === newId);
-	if (!share) return;
-
-	const nodes = share.timeline?.slice(-10) || [];
-	
-	const denoised = nodes.reverse().reduce((selected, n) => {
-		if (!selected.length) {
-			return [n];
-		}
-		const lastSelected = peek(selected)!;
-		const distance = distanceInMeters(n.latitude, n.longitude, lastSelected.latitude, lastSelected.longitude);
-		if (distance > Math.max(lastSelected.accuracy || 50, 100)) {
-			selected.push(n);
-		}
-		return selected;
-	}, [] as Array<TimelineNode>);
-	
-		denoised.forEach((n, i) => {
-		if (i < denoised.length - 1) {
-			const next = denoised[i+1];
-			const line = L.polyline([{lat: n.latitude, lng: n.longitude}, { lat: next.latitude, lng: next.longitude }]);
-			line.addTo(selectedShareLayer.value!);
-		}
-	})
-
-	// draw accuracy circle
-	const circle = L.circle(
-		{ lat: share.lastPos!.latitude, lng: share.lastPos!.longitude },
-		{
-			stroke: false,
-			radius: share.lastPos!.accuracy || 0,
-		}
-	);
-	circle.addTo(selectedShareLayer.value);
-	if (mapInstance) selectedShareLayer.value.addTo(mapInstance);
-} 
-
-onMounted(() => {
-	const router = useRouter();
-	const shareDeviceId = router.currentRoute.value.params.share_id as string;
-	if (shareDeviceId) {
-		drawSelectedShare(shareDeviceId);
-	}
-})
-
-function getDirectionsUrl(locationshare: LocationShareApi): string {
-    return buildDirectionsUrl(
-        settingsStore.localSettings.mapsProvider,
-        userPosition.value,
-        { lat: 0, lon: 0 },
-        // { lat: locationshare.lat, lon: locationshare.lon },
-        deviceStore.platform
-    );
-}
 
 // watch(lastComputedPosition, async (pos) => {
 //     if (!pos) return;
@@ -198,8 +126,11 @@ onMounted(async () => {
 	mapInstance = L.map(mapEl.value, { zoomControl: false }).setView([startLoc.lat, startLoc.lng], 11);
     // L.control.zoom({ position: 'topright' }).addTo(mapInstance);
 
-    const mapsUrl = Capacitor.isNativePlatform() ? 'https://tiles.stadiamaps.com/tiles/osm_bright/{z}/{x}/{y}{r}.png' : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-	const mapAttr = Capacitor.isNativePlatform() ? '<a href="https://stadiamaps.com/attribution/" target="_blank">Stadia Maps</a>' : '<a href="https://carto.com/" target="_blank">CARTO</a>';
+	const useStadia = (Capacitor.isNativePlatform() || location.href.includes('localhost'));
+    const mapsUrl = useStadia
+		? 'https://tiles.stadiamaps.com/tiles/osm_bright/{z}/{x}/{y}{r}.png'
+		: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+	const mapAttr = useStadia ? '<a href="https://stadiamaps.com/attribution/" target="_blank">Stadia Maps</a>' : '<a href="https://carto.com/" target="_blank">CARTO</a>';
     L.tileLayer(mapsUrl, {
 		attribution: `&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; ${mapAttr}`,
         maxZoom: 19,
@@ -231,6 +162,103 @@ watch(() => useMapStore().centerCoords, (coords) => {
 		mapInstance?.setView({ lat: coords.latitude, lng: coords.longitude })
 	}
 })
+
+function getDirectionsUrl(coords: Coords): string {
+    return buildDirectionsUrl(
+        settingsStore.localSettings.mapsProvider,
+        userPosition.value,
+        { lat: coords.latitude, lon: coords.longitude },
+        deviceStore.platform
+    );
+}
+
+const selectedShareLayer = ref<L.LayerGroup>();
+
+watch(() => useMapStore().selectedShare, (newShare, prevShare) => {
+    if (prevShare) {
+        const prev = pinMarkers.get(prevShare.deviceId);
+        prev?.getElement()?.classList.remove('locationshare-pin--selected');
+        prev?.setZIndexOffset(0);
+		selectedShareLayer.value?.remove();
+    }
+    if (!newShare) return;
+    drawSelectedShare(newShare);
+}, { deep: true, immediate: true });
+
+function drawSelectedShare(share: HydratedShare) {
+	selectedShareLayer.value = L.layerGroup();
+	const marker = pinMarkers.get(share.deviceId);
+    marker?.getElement()?.classList.add('locationshare-pin--selected');
+    marker?.setZIndexOffset(1000);
+	if (!share) return;
+
+	const nodes = share.timeline?.slice(-10) || [];
+	
+	const denoised = nodes.reverse().reduce((selected, n) => {
+		if (!selected.length) {
+			return [n];
+		}
+		const lastSelected = peek(selected)!;
+		const distance = distanceInMeters(n.latitude, n.longitude, lastSelected.latitude, lastSelected.longitude);
+		if (distance > Math.max(lastSelected.accuracy || 50, 100)) {
+			selected.push(n);
+		}
+		return selected;
+	}, [] as Array<TimelineNode>);
+	
+		denoised.forEach((n, i) => {
+		if (i < denoised.length - 1) {
+			const next = denoised[i+1];
+			const line = L.polyline([{lat: n.latitude, lng: n.longitude}, { lat: next.latitude, lng: next.longitude }]);
+			line.addTo(selectedShareLayer.value!);
+		}
+	})
+
+	// draw accuracy circle
+	const circle = L.circle(
+		{ lat: share.lastPos!.latitude, lng: share.lastPos!.longitude },
+		{
+			stroke: false,
+			radius: share.lastPos!.accuracy || 0,
+		}
+	);
+	circle.addTo(selectedShareLayer.value);
+	if (mapInstance) selectedShareLayer.value.addTo(mapInstance);
+} 
+
+
+let geofencesLayer = L.layerGroup();
+function drawFences() {
+	geofencesLayer.remove();
+	geofencesLayer = L.layerGroup();
+	const fences = useGeofenceStore().geofences;
+	for (const fence of Object.values(fences)) {
+		if (fence.latitude && fence.longitude) {
+			const fenceCircle = L.circle(
+				{ lat: fence.latitude, lng: fence.longitude },
+				{ radius: fence.radius_m, color: 'orange', stroke: false }
+			);
+			fenceCircle.addTo(geofencesLayer);
+			const fenceLabel = L.marker(
+				{ lat: fence.latitude, lng: fence.longitude },
+				{
+					icon: new L.DivIcon({
+						className: 'fence-label',
+						html: fence.name,
+					}),
+					zIndexOffset: -100,
+				}
+			);
+			fenceLabel.addEventListener('click', () => useGeofenceStore().startEdit(fence));
+			fenceLabel.addTo(geofencesLayer);
+		}
+	}
+	if (mapInstance) {
+		geofencesLayer.addTo(mapInstance);
+	}
+}
+watch(() => useGeofenceStore().geofences, drawFences, { deep: true, immediate: true })
+
 
 function renderPins() {
     if (!mapInstance) return;
@@ -409,7 +437,8 @@ async function startWatchingUser() {
 
 			// 2. Get initial position to center the map
 			const position = await Geolocation.getCurrentPosition({
-				enableHighAccuracy: true
+				enableHighAccuracy: true,
+				timeout: time(30, 'seconds').ms,
 			});
 			
 			const { latitude, longitude } = position.coords;
@@ -891,5 +920,16 @@ defineExpose({
 @keyframes user-location-pulse {
     0%   { transform: translate(-50%, -50%) scale(1);   opacity: 0.55; }
     100% { transform: translate(-50%, -50%) scale(4.5); opacity: 0; }
+}
+
+.fence-label {
+  text-align: center;
+  translate: -50% -50%;
+  font-weight: bold;
+  text-shadow: 0 2px 1px #fff, 0 -2px 1px #fff, -2px 0px 1px #fff, 2px 0px 1px #fff;
+  font-size: 1.5em;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 0 0 0 !important;
 }
 </style>

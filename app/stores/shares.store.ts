@@ -180,5 +180,14 @@ export const useShareStore = defineStore('share', () => {
 		editingShare,
 		upsertShareConfig,
 		saveNewShare,
+
+		async writeLocationCityString(device_id: string, nodeTimestamp: number, cityString: string) {
+			const data = linkedDevices.value[device_id];
+			const nodeIdx = data?.timeline?.findIndex(n => n.timestamp === nodeTimestamp);
+			if (nodeIdx) {
+				data.timeline[nodeIdx].cityString = cityString;
+			}
+			await patchDeviceData(device_id, data);
+		}
 	};
 });
