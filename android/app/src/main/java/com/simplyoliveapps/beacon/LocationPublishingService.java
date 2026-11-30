@@ -119,6 +119,12 @@ public class LocationPublishingService extends Service implements LocationListen
             String accessToken = session == null ? null : session.optString("access_token", null);
             if (deviceId == null || deviceId.isEmpty() || accessToken == null || accessToken.isEmpty()) return;
 
+			JSONObject timelineNode = buildTimelineNode(location);
+			String cityString = fetchCityString(location);
+			if (cityString != null && !cityString.isEmpty()) {
+				timelineNode.put("cityString", cityString);
+			}
+
             JSONArray linkedIds = storage.getJsonArray(LINKED_DEVICES_KEY);
             boolean publishedAll = true;
             for (int i = 0; i < linkedIds.length(); i++) {
@@ -136,7 +142,7 @@ public class LocationPublishingService extends Service implements LocationListen
                 JSONObject body = new JSONObject();
                 body.put("acting_device_id", deviceId);
                 body.put("to_device_id", linkedDeviceId);
-                body.put("location", LocationCrypto.encrypt(LocationCrypto.fromBase64Url(groupKey64), buildTimelineNode(location)));
+                body.put("location", LocationCrypto.encrypt(LocationCrypto.fromBase64Url(groupKey64), timelineNode));
                 int statusCode = postLocation(body, accessToken);
                 if (statusCode == HttpURLConnection.HTTP_UNAUTHORIZED) {
                     JSONObject refreshed = refreshSession(storage);
@@ -358,4 +364,61 @@ public class LocationPublishingService extends Service implements LocationListen
     private static String base64Url(byte[] value) {
         return android.util.Base64.encodeToString(value, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
     }
+
+	private String fetchCityString(Location location) throws Exception {
+		String query = "lat=" + location.getLatitude()
+				+ "&lon=" + location.getLongitude()
+				+ "&format=json"
+				+ "&addressdetails=1";
+
+		HttpURLConnection connection = null;
+		try {
+			URL url = new URL("https://nominatim.openstreetmap.org/reverse?" + query);
+			connection = (HttpURLConnection) url.openConnection();
+			connection.setRequestMethod("GET");
+			connection.setConnectTimeout(5000);
+			connection.setReadTimeout(5000);
+			connection.setRequestProperty("Accept-Language", "en");
+			connection.setRequestProperty("User-Agent", "ems-hospital-locator");
+
+			if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
+				return null;
+			}
+
+			try (InputStream input = connection.getInputStream();
+				ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+				byte[] buffer = new byte[4096];
+				int count;
+				while ((count = input.read(buffer)) != -1) {
+					output.write(buffer, 0, count);
+				}
+
+				JSONObject result = new JSONObject(output.toString("UTF-8"));
+				JSONObject address = result.optJSONObject("address");
+				if (address == null) return null;
+
+				String city = firstNonEmpty(
+					address.optString("city", null),
+					address.optString("village", null),
+					address.optString("town", null)
+				);
+				String state = address.optString("state", null);
+
+				if (city == null) return null;
+				return state == null ? city : city + ", " + state;
+			}
+		} finally {
+			if (connection != null) connection.disconnect();
+		}
+	}
+
+	private String firstNonEmpty(String... values) {
+		for (String value : values) {
+			if (value != null && !value.trim().isEmpty()) {
+				return value.trim();
+			}
+		}
+		return null;
+	}
+
 }
