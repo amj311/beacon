@@ -40,7 +40,7 @@ setDraft();
 watch(() => useGeofenceStore().editingGeofence, setDraft)
 
 let fenceLayer: L.LayerGroup = L.layerGroup();
-let fenceCircle = L.circle({ lat: 0, lng: 0 }, { radius: 0, color: 'orange' });
+let fenceCircle = L.circle({ lat: 0, lng: 0 }, { radius: 0, color: 'orange', className: 'fence-circle' });
 fenceCircle.addTo(fenceLayer);
 
 watch(() => editingFence.value, (fence) => {
@@ -132,4 +132,14 @@ const canSave = computed(() => (
 	}
 }
 
+.fence-circle {
+  stroke-dasharray: 10;
+  stroke-dashoffset: 0;
+  animation: rotate-dash 2s linear infinite;
+}
+
+@keyframes rotate-dash {
+    0%   { stroke-dashoffset: 0; }
+    100% { stroke-dashoffset: 20; }
+}
 </style>

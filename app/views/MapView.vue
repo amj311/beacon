@@ -236,7 +236,7 @@ function drawFences() {
 		if (fence.latitude && fence.longitude) {
 			const fenceCircle = L.circle(
 				{ lat: fence.latitude, lng: fence.longitude },
-				{ radius: fence.radius_m, color: 'orange', stroke: false }
+				{ radius: fence.radius_m, color: 'orange', stroke: false, interactive: false, }
 			);
 			fenceCircle.addTo(geofencesLayer);
 			const fenceLabel = L.marker(
