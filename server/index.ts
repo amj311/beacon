@@ -5,16 +5,9 @@ interface RequestWithSessionUser {
 	sessionUser: any;
 }
 import path from "path";
-import { createReadStream, existsSync, readFileSync } from "fs";
+import { createReadStream, existsSync, readdirSync, readFileSync } from "fs";
 import sessionAuthMiddleware from "./services/SessionService";
-
-// HTTPS was only needed for testing with plaid
-// // HTTPS support for development
-// const isDevelopment = process.env.NODE_ENV === 'development';
-// const httpsOptions = isDevelopment ? {
-//     key: readFileSync(path.join(__dirname, 'certs/localhost+2-key.pem')),
-//     cert: readFileSync(path.join(__dirname, 'certs/localhost+2.pem'))
-// } : {};
+import version from '../version.json';
 
 const app = Fastify({
 	logger: false,
@@ -31,9 +24,68 @@ app.get('/api', (request, reply) => {
 	return ":)";
 })
 
+function parseSemVer(semVer: string) {
+	const [major, minor, patch] = semVer.split('.').map(Number);
+	return { major, minor, patch };
+}
+
+function semVerDiff(lower: string, higher: string) {
+	const parsed1 = parseSemVer(lower);
+	const parsed2 = parseSemVer(higher);
+	if (parsed1.major < parsed2.major) {
+		return 'major';
+	}
+	if (parsed1.minor < parsed2.minor) {
+		return 'minor';
+	}
+	if (parsed1.patch < parsed2.patch) {
+		return 'patch';
+	}
+	return 'sameOrGreater';
+}
+
+// Let apps know when OTA update is available
+app.post('/api/updates/check', async (request, reply) => {
+	console.log(request.body)
+	const { version_name: deviceBundleVersion, version_build: nativeVersion } = request.body as any;
+	const bundleLatest = parseSemVer(version.bundleLatest);
+	const deviceBundle = parseSemVer(deviceBundleVersion);
+	const native = parseSemVer(nativeVersion);
+
+	if (semVerDiff(nativeVersion, version.androidLatest) === 'major') {
+		return {
+			updateApk: true,
+			urgent: true,
+		}
+	}
+
+	// Minor version diff indicates optional apk upgrade
+	if (semVerDiff(nativeVersion, version.androidLatest) === 'minor') {
+		return {
+			updateApk: true,
+		}
+	}
+
+	// All other cases just notify most recent version
+	const bundleUrl = request.protocol + '://' + request.host + `/api/downloads/bundle/${version.bundleLatest}`;
+	console.log(bundleUrl);
+
+	const manifestPath = path.join(__dirname, (process.env.BUNDLES_PATH || '/downloads'), `/${version.bundleLatest}__manifest.json`);
+	const { default: versionManifest } = await import(manifestPath);
+	console.log(versionManifest)
+
+	return {
+		url: bundleUrl,
+		// version: version.bundleLatest,
+		"version": version.bundleLatest,
+		"checksum": versionManifest.checksum,
+		"session_key": versionManifest.session_key,
+	}
+});
+
 // Serve the APK copied to the production host by deploy.sh.
 app.get('/api/downloads/android/latest', (request, reply) => {
-	const apkPath = process.env.ANDROID_APK_PATH || '/app/downloads/android-latest.apk';
+	const apkPath = path.join(__dirname, (process.env.BUNDLES_PATH || '/downloads'), '/android-latest.apk');
 	if (!existsSync(apkPath)) {
 		return reply.status(404).send({ message: 'Android app download is not available' });
 	}
@@ -42,6 +94,21 @@ app.get('/api/downloads/android/latest', (request, reply) => {
 		.type('application/vnd.android.package-archive')
 		.header('Content-Disposition', 'attachment; filename="beacon-android.apk"')
 		.send(createReadStream(apkPath));
+});
+
+app.get('/api/downloads/bundle/:version', (request, reply) => {
+	const { version } = request.params as any;
+	console.log("DOWNLOADING BUNDLE!!!", version)
+	console.log(path.join(__dirname, process.env.BUNDLES_PATH || ''))
+	const bundlePath = path.join(__dirname, (process.env.BUNDLES_PATH || '/downloads'), `/${version}__bundle.zip`);
+	if (!existsSync(bundlePath)) {
+		return reply.status(404).send({ message: 'Bundle download is not available' });
+	}
+
+	return reply
+    	.type('application/zip')
+		.header('Content-Disposition', 'filename="bundle-${bundleVersion}.zip"')
+		.send(createReadStream(bundlePath));
 });
 
 app.addHook('onResponse', (request, reply) => {

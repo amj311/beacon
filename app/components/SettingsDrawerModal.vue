@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import DrawerModal from './utils/DrawerModal.vue';
 import { useSettingsStore } from '@/stores/settings.store';
 import RadioButton from 'primevue/radiobutton';
 import Button from 'primevue/button';
 import { useGeofenceStore } from '@/stores/geofences.store.js';
+import { deviceLog } from '@core/utils/miscUtils.js';
+import { Capacitor } from '@capacitor/core';
+import { useAppStore } from '@/stores/app.store.js';
 
 const drawerModal = ref<InstanceType<typeof DrawerModal> | null>(null);
 const settingsStore = useSettingsStore();
@@ -73,6 +76,12 @@ const fencesModal = ref<InstanceType<typeof DrawerModal> | null>(null);
 			</div>
 
 
+			<div v-if="Capacitor.isNativePlatform() && useAppStore().appVersions">
+				Version: {{ useAppStore().appVersions?.bundle.version }}
+				<span v-if="useAppStore().appVersions.native !== useAppStore().appVersions?.bundle.version">
+					({{useAppStore().appVersions.native}})
+				</span>
+			</div>
 
 			<div class="flex gap-2 justify-content-end">
 				<Button

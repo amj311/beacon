@@ -2,6 +2,14 @@
 @use 'primeflex/primeflex.css';
 @use "sass:color";
 
+/* Safe area insets for edge-to-edge displays (Android 10+, iOS 11+) */
+:root {
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-inset-left: env(safe-area-inset-left, 0px);
+  --safe-area-inset-right: env(safe-area-inset-right, 0px);
+}
+
 #app {
 	margin: 0 auto;
 	position: fixed;
@@ -228,6 +236,17 @@ body .hover-show-trigger:hover .hover-show {
 
 .p-drawer {
 	border-radius: 2rem 2rem 0 0;
+}
+
+// Keep content clear of Android gesture navigation and other bottom insets.
+.p-drawer-mask.p-drawer-bottom .p-drawer-content {
+	padding-bottom: calc(1.25rem + var(--safe-area-inset-bottom));
+}
+
+// Some Android WebViews report a zero CSS env() inset despite drawing system
+// navigation controls over edge-to-edge content. Reserve the usual 24 CSS px.
+.platform-android .p-drawer-mask.p-drawer-bottom .p-drawer-content {
+	padding-bottom: calc(1.25rem + max(var(--safe-area-inset-bottom), 24px));
 }
 
 

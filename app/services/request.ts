@@ -12,7 +12,8 @@ const getBaseURL = () => {
     // 1. If we are running on a native device (Android/iOS)
     if (Capacitor.isNativePlatform()) {
         // REPLACE '192.168.1.XX' with your actual computer IP
-        return 'http://192.168.1.111:5001/api'; 
+        // REPLACE port 5000 if your server runs on a different port
+        return 'http://192.168.1.111:5001/api';
     }
 
     // 2. If we are running in a browser (web dev)
@@ -21,12 +22,14 @@ const getBaseURL = () => {
         : '/api';
 }
 
-const baseURL = getBaseURL();
+export const baseURL = getBaseURL();
+console.log("BASEURL "+getBaseURL());
 const request = axios.create({
 	baseURL,
 })
 
 request.interceptors.request.use(async (config) => {
+	console.log("REQUESTURL "+config.baseURL)
 	const token = AuthService.getValidToken() ? await CryptoUtils.sha256Hash(AuthService.getValidToken()!) : null;
 	if (token) {
 		config.headers.Authorization = token;

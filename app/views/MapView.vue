@@ -539,7 +539,7 @@ defineExpose({
 
 .location-error {
     position: absolute;
-    top: 1rem;
+    top: calc(1rem + var(--safe-area-inset-top));
     left: 50%;
     transform: translateX(-50%);
     background: rgba(0, 0, 0, 0.7);
@@ -553,7 +553,7 @@ defineExpose({
 
 .nav-bar {
     position: absolute;
-    bottom: 1rem;
+    bottom: calc(1rem + var(--safe-area-inset-bottom));
     left: 1rem;
 	right: 1rem;
     z-index: 1000;
@@ -574,7 +574,7 @@ defineExpose({
 
 .new-facility-bar {
     position: absolute;
-    bottom: 1.5rem;
+    bottom: calc(1.5rem + var(--safe-area-inset-bottom));
     left: 50%;
     transform: translateX(-50%);
     display: flex;

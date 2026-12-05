@@ -22,16 +22,30 @@ fi
 
 export VITE_API_BASE_URL="$BEACON_API_BASE_URL"
 
+ANDROID_VERSION="$(jq -r '.androidLatest' "$ROOT_DIR/version.json")"
+if [[ -z "$ANDROID_VERSION" || "$ANDROID_VERSION" == "null" ]]; then
+    echo "Error: Could not read androidLatest from version.json" >&2
+    exit 1
+fi
+export ANDROID_VERSION
+
+BUNDLE_VERSION="$(jq -r '.bundleLatest' "$ROOT_DIR/version.json")"
+if [[ -z "$BUNDLE_VERSION" || "$BUNDLE_VERSION" == "null" ]]; then
+    echo "Error: Could not read bundleLatest from version.json" >&2
+    exit 1
+fi
+export BUNDLE_VERSION
+
 echo "Building web assets with API URL: $BEACON_API_BASE_URL"
 yarn build-only
 
 echo "Syncing web assets and plugins to Android..."
 npx cap sync android
 
-echo "Building Android debug APK..."
+echo "Building Android release APK (v${ANDROID_VERSION}, bundle v${BUNDLE_VERSION})..."
 (
     cd android
-    ./gradlew assembleDebug "-PBEACON_API_BASE_URL=$BEACON_API_BASE_URL"
+    ./gradlew assembleProductionRelease "-PBEACON_API_BASE_URL=$BEACON_API_BASE_URL" "-PANDROID_VERSION=$ANDROID_VERSION" "-PBUNDLE_VERSION=$BUNDLE_VERSION"
 )
 
-echo "Android APK built: $ROOT_DIR/android/app/build/outputs/apk/debug/app-debug.apk"
+echo "Android APK built: $ROOT_DIR/android/app/build/outputs/apk/production/release/app-production-release-unsigned.apk"

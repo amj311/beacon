@@ -2,6 +2,7 @@ import request from './request';
 import { CredentialService, type DeviceCredentials } from '@/services/credentialService';
 import { CryptoUtils } from '@core/utils/crypto';
 import type { Challenge, DeviceDraft, Session } from '@core/models/Device';
+import { deviceLog } from '@core/utils/miscUtils';
 
 // ============================================
 // Device Authentication Credentials
@@ -143,6 +144,7 @@ export const AuthService = {
 				device_id,
 			});
 		} catch (error: any) {
+			deviceLog("REGISTRATION FAILED", error)
 			throw new Error(error.response?.data?.message || 'Failed to register device');
 		}
 	},

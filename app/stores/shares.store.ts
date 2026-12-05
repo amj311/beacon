@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import type { HydratedShare, LocationShareApi, ProfileDetails, LinkedDeviceConfig, ShareInit, TimelineNode, LinkedDeviceData } from '@core/models/LocationShare';
 import request from '@/services/request';
 import { useUserStore } from './user.store';
-import { peek, wait } from '@core/utils/miscUtils';
+import { deviceLog, peek, wait } from '@core/utils/miscUtils';
 import { StorageKeys, StorageService } from '@/services/StorageService';
 import type { Optional } from '@core/utils/typeUtils';
 import { CryptoUtils } from '@core/utils/crypto';
@@ -30,7 +30,7 @@ export const useShareStore = defineStore('share', () => {
 		}
 		catch (e) {
 			console.log('ERROR LOADING SHARES')
-			console.log(e);
+			deviceLog(e);
 		}
 		finally {
 			isLoading.value = false;

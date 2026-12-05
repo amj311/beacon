@@ -1,38 +1,165 @@
 apply plugin: 'com.android.application'
 
+import java.net.URI
+
 // Set with -PBEACON_API_BASE_URL=<url> (or the matching environment variable).
-def apiBaseUrl = project.findProperty('BEACON_API_BASE_URL') ?: System.getenv('BEACON_API_BASE_URL') ?: 'http://192.168.1.111:5001/api'
+def apiBaseUrl = project.findProperty('BEACON_API_BASE_URL') ?:
+        System.getenv('BEACON_API_BASE_URL')
+
+if (!apiBaseUrl) {
+    throw new GradleException(
+            'BEACON_API_BASE_URL is required. Pass it via -PBEACON_API_BASE_URL or set the environment variable.'
+    )
+}
+
+def parsedApiUrl
+try {
+    parsedApiUrl = new URI(apiBaseUrl.toString())
+} catch (Exception e) {
+    throw new GradleException("BEACON_API_BASE_URL is not a valid URL: ${apiBaseUrl}", e)
+}
+
+def apiHost = parsedApiUrl.host
+if (!(parsedApiUrl.scheme in ['http', 'https']) || !apiHost) {
+    throw new GradleException(
+            'BEACON_API_BASE_URL must be an http:// or https:// URL with a valid hostname.'
+    )
+}
+
+def generatedResDir = layout.buildDirectory.dir(
+        'generated/res/networkSecurityConfig/localDev'
+)
 
 android {
     namespace = "com.simplyoliveapps.beacon"
     compileSdk = rootProject.ext.compileSdkVersion
+
     buildFeatures {
         buildConfig = true
     }
+
     defaultConfig {
         applicationId "com.simplyoliveapps.beacon"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
-        versionName "1.0"
-        buildConfigField "String", "API_BASE_URL", '"' + apiBaseUrl.toString().replace('\\', '\\\\').replace('"', '\\"') + '"'
+        versionName "${ANDROID_VERSION}"
+
+        buildConfigField "String", "API_BASE_URL",
+                '"' + apiBaseUrl.toString().replace('\\', '\\\\').replace('"', '\\"') + '"'
+        buildConfigField "String", "APP_VERSION",
+                '"' + project.findProperty('ANDROID_VERSION') + '"'
+        buildConfigField "String", "BUNDLE_VERSION",
+                '"' + project.findProperty('BUNDLE_VERSION') + '"'
+
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
         aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+            // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+
+    flavorDimensions "default"
+
+    productFlavors {
+        localDev {
+            dimension "default"
+            // Different applicationId so it can coexist with the production build
+            applicationId "com.simplyoliveapps.beacon.dev"
+        }
+
+        production {
+            dimension "default"
+            applicationId "com.simplyoliveapps.beacon"
+        }
+    }
+
+    // Add the generated resource directory only to the localDev flavor.
+	sourceSets {
+		localDev {
+			res.srcDir(generatedResDir.get().asFile)
+		}
+	}
+
     buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    'proguard-rules.pro'
         }
     }
 }
 
+// Generate a resource before Android processes localDev resources.
+def generateLocalDevNetworkSecurityConfig =
+        tasks.register('generateLocalDevNetworkSecurityConfig') {
+            inputs.property('apiHost', apiHost)
+            inputs.file('src/main/res/xml/network_security_config.xml')
+
+            outputs.file(
+                    generatedResDir.map {
+                        it.file('xml/network_security_config.xml')
+                    }
+            )
+
+            doLast {
+                def templateFile =
+                        file('src/main/res/xml/network_security_config.xml')
+
+                if (!templateFile.exists()) {
+                    throw new GradleException(
+                            "Missing network security config template: ${templateFile}"
+                    )
+                }
+
+                def template = templateFile.getText('UTF-8')
+                if (!template.contains('@apiHost@')) {
+                    throw new GradleException(
+                            'The network security config template must contain @apiHost@.'
+                    )
+                }
+
+                // Escape the hostname for insertion as XML text.
+                def escapedHost = apiHost
+                        .replace('&', '&amp;')
+                        .replace('<', '&lt;')
+                        .replace('>', '&gt;')
+                        .replace('"', '&quot;')
+                        .replace("'", '&apos;')
+
+                def outputFile = generatedResDir.get()
+                        .file('xml/network_security_config.xml')
+                        .asFile
+
+                outputFile.parentFile.mkdirs()
+                outputFile.setText(
+                        template.replace('@apiHost@', escapedHost),
+                        'UTF-8'
+                )
+
+                println "Generated localDev network security config for host: ${apiHost}"
+            }
+        }
+
+// Ensure generation runs before AGP processes localDev debug resources.
+def localDevResourceTasks = [
+        'mapLocalDevDebugSourceSetPaths',
+        'processLocalDevDebugNavigationResources',
+        'generateLocalDevDebugResources',
+        'processLocalDevDebugResources',
+        'packageLocalDevDebugResources'
+] as Set
+
+tasks.configureEach { task ->
+    if (localDevResourceTasks.contains(task.name)) {
+        task.dependsOn(generateLocalDevNetworkSecurityConfig)
+    }
+}
+
 repositories {
-    flatDir{
+    flatDir {
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
@@ -45,10 +172,13 @@ dependencies {
     implementation project(':capacitor-android')
     implementation 'net.zetetic:sqlcipher-android:4.20.0@aar'
     implementation 'androidx.sqlite:sqlite:2.7.0'
+
     implementation("com.goterl:lazysodium-android:5.2.0") {
-		exclude group: "net.java.dev.jna", module: "jna"
-	}
-	implementation("net.java.dev.jna:jna:5.17.0@aar")
+        exclude group: "net.java.dev.jna", module: "jna"
+    }
+
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
+
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
@@ -62,6 +192,8 @@ try {
     if (servicesJSON.text) {
         apply plugin: 'com.google.gms.google-services'
     }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+} catch (Exception e) {
+    logger.info(
+            "google-services.json not found, google-services plugin not applied. Push Notifications won't work"
+    )
 }

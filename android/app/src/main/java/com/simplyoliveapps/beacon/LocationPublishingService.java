@@ -20,6 +20,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import androidx.core.content.ContextCompat;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;

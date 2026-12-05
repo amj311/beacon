@@ -135,7 +135,7 @@ onBeforeRouteLeave(async () => {
 	transition: 300ms;
 
 	&.isIn {
-		bottom: 0;
+		bottom: var(--safe-area-inset-bottom);
 	}
 
 	.main {

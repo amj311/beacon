@@ -17,6 +17,7 @@ import { type ProfileDetails } from '@core/models/LocationShare.js';
 import ProfileEditor from './ProfileEditor.vue';
 import { Capacitor } from '@capacitor/core';
 import request from '@/services/request';
+import { useAppStore } from '@/stores/app.store.js';
 
 const userStore = useUserStore();
 const isAndroidPhoneBrowser = !Capacitor.isNativePlatform()
@@ -98,7 +99,7 @@ async function signinWithPassword() {
 </script>
 
 <template>
-	<div class="flex flex-column h-full align-items-center gap-3 text-center px-3" style="padding-top: calc(15vh - 5rem)">
+	<div class="flex flex-column h-full align-items-center gap-3 text-center px-3" style="padding-top: calc(15vh - 5rem); padding-bottom: max(1em, var(--safe-area-inset-bottom))">		
 		<img src="../assets/logo-orbit.png" alt="beacon Logo" class="mb-2" style="width: 15em" />
 		<div v-if="isAndroidPhoneBrowser && view === 'default'" class="android-app-promo flex flex-column align-items-center gap-2 w-full">
 			<i class="pi pi-mobile android-app-icon" aria-hidden="true"></i>
@@ -117,7 +118,7 @@ async function signinWithPassword() {
 			<i class="pi pi-spin pi-spinner mr-2"></i>
 			Loading...
 		</div>
-		
+
 		<template v-if="view === 'default'">
 			<!-- Register device -->
 			<div v-if="!userStore.deviceId" class="flex flex-column gap-2">
@@ -197,6 +198,14 @@ async function signinWithPassword() {
 					</div>
 				</StepList>
 			</Stepper>
+		</div>
+
+		<div class="flex-grow-1" />
+		<div v-if="Capacitor.isNativePlatform() && useAppStore().appVersions">
+			Version {{ useAppStore().appVersions?.bundle.version }}
+			<span v-if="useAppStore().appVersions.native !== useAppStore().appVersions?.bundle.version">
+				({{useAppStore().appVersions.native}})
+			</span>
 		</div>
 	</div>
 </template>

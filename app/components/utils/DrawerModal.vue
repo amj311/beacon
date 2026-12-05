@@ -14,10 +14,11 @@ const isMobile = ref(false);
 const showContent = ref(false);
 const showModal = ref(false);
 
-const { closeable = true, destroyOnClose } = defineProps<{
+const { closeable = true, dismissable = true, destroyOnClose } = defineProps<{
 	title?: string;
 	width?: string;
 	closeable?: boolean,
+	dismissable?: boolean,
 	onClose?: () => void,
 	destroyOnClose?: boolean,
 	modal?: boolean,
@@ -70,6 +71,7 @@ async function doClose() {
 					v-if="!isMobile"
 					:visible="showModal"
 					:modal="modal"
+					:dismissable="dismissable"
 					:blockScroll="blockScroll"
 					:style="{ width: width || '30rem' }"
 				>
@@ -92,6 +94,7 @@ async function doClose() {
 					position="bottom"
 					:style="{ height: 'auto', maxHeight: '100vh' }"
 					:modal="modal"
+					:dismissable="dismissable"
 					:blockScroll="blockScroll"
 				>
 					<slot></slot>

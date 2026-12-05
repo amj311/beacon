@@ -174,7 +174,7 @@ function newFence() {
 
 .selected-card-wrapper {
 	position: absolute;
-	bottom: 1rem;
+	bottom: calc(1rem + var(--safe-area-inset-bottom));
 	left: 1rem;
 	right: 1rem;
     padding: 0.75rem;
@@ -202,12 +202,12 @@ function newFence() {
 		border-bottom-left-radius: 0;
 		border-bottom-right-radius: 0;
 		filter: drop-shadow(0 0rem 0.3rem #0005);
-
 	
 		.collapse-body {
 			margin-top: 1em;
-			max-height: calc(100vh - 10rem);
+			max-height: calc(100dvh - 10rem - var(--safe-area-inset-top));
 			overflow-y: auto;
+			padding-bottom: var(--safe-area-inset-bottom);
 		}
 	}
 

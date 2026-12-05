@@ -1,28 +1,15 @@
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, nextTick, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted, watch, nextTick } from 'vue';
 // import UpsertLocationShareModal from '@/components/UpsertLocationShareModal.vue';
-import SettingsDrawerModal from '@/components/SettingsDrawerModal.vue';
 import Button from 'primevue/button';
-import { useUserStore } from '@/stores/user.store';
-import { useSettingsStore } from '@/stores/settings.store';
-import { useDeviceStore } from '@/stores/device.store';
-import { useShareStore } from '@/stores/shares.store';
-import ShareInitDrawer from '@/components/ShareInitDrawer.vue';
-import DrawerModal from '@/components/utils/DrawerModal.vue';
-import ProfileAvatar from '@/components/ProfileAvatar.vue';
-import ProfileEditDrawer from '@/components/ProfileEditDrawer.vue';
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { onBeforeRouteLeave } from 'vue-router';
 import { useMapStore } from '@/stores/map.store';
-import { reverseGeocode } from '@/utils/reverseGeocode';
-import type { Coords } from '@core/utils/geoUtils';
-import Async from '@/components/utils/Async.vue';
 import { wait } from '@core/utils/miscUtils';
-import type { Geofence, HydratedShare, TimelineNode } from '@core/models/LocationShare';
-import { ago } from '@core/utils/timeUtils';
+import type { Geofence } from '@core/models/LocationShare';
 import InputText from 'primevue/inputtext';
 import Slider from 'primevue/slider';
-import L, { circle } from 'leaflet';
+import L from 'leaflet';
 import { useGeofenceStore } from '@/stores/geofences.store';
 
 const editingFence = ref<Partial<Geofence>>({ radius_m: 100 });
@@ -112,7 +99,7 @@ const canSave = computed(() => (
 
 .selected-card-wrapper {
 	position: absolute;
-	bottom: 1rem;
+	bottom: calc(1rem + var(--safe-area-inset-bottom));
 	left: 1rem;
 	right: 1rem;
     padding: 1rem;
