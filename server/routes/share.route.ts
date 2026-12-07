@@ -136,5 +136,78 @@ export default (fastify, _, done) => {
 			return reply.status(500).send({ success: false });
 		}
 	});
+
+	/**
+	 * GET /link/me
+	 * Retrieves the active share link for the authenticated device.
+	 * Returns null if no link exists or if the link has expired.
+	 */
+	fastify.get('/link/me', async (request, reply) => {
+		try {
+			const acting_device_id = request.device?.device_id;
+
+			if (!acting_device_id) {
+				return reply.status(400).send({ success: false, message: 'acting_device_id required' });
+			}
+
+			const link = await ShareService.getShareLink(acting_device_id);
+			return { success: true, data: link };
+		}
+		catch (e) {
+			console.error(e);
+			return reply.status(500).send({ success: false, message: 'Failed to retrieve share link' });
+		}
+	});
+
+	/**
+	 * POST /link/me
+	 * Creates or regenerates a share link for the authenticated device.
+	 * Expects: { code, expires_at_ms, payload }
+	 */
+	fastify.post('/link/me', async (request, reply) => {
+		try {
+			const acting_device_id = request.device?.device_id;
+			const { code, expires_at_ms, payload } = request.body;
+
+			if (!acting_device_id || !code || !expires_at_ms || !payload) {
+				return reply.status(400).send({ success: false, message: 'code, expires_at_ms, and payload are required' });
+			}
+
+			const link = await ShareService.upsertShareLink({
+				from_device_id: acting_device_id,
+				code,
+				expires_at_ms,
+				payload,
+			});
+			return { success: true, data: link };
+		}
+		catch (e) {
+			console.error(e);
+			return reply.status(500).send({ success: false, message: 'Failed to create share link' });
+		}
+	});
+
+	/**
+	 * GET /link/lookup/:code
+	 * Retrieves a share link by its public code.
+	 * Returns null if the link doesn't exist or has expired.
+	 */
+	fastify.get('/link/lookup/:code', async (request, reply) => {
+		try {
+			const { code } = request.params;
+
+			if (!code) {
+				return reply.status(400).send({ success: false, message: 'code required' });
+			}
+
+			const link = await ShareService.getShareLinkByCode(code);
+			return { success: true, data: link };
+		}
+		catch (e) {
+			console.error(e);
+			return reply.status(500).send({ success: false, message: 'Failed to lookup share link' });
+		}
+	});
+
     done();
 };

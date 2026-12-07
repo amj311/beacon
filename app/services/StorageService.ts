@@ -14,6 +14,7 @@ const KeysBase = {
 	LINKED_DEVICES: 'beacon__linked_devices',
 	GEOFENCES: 'beacon__geofences',
 	ALERTS: 'beacon__alerts',
+	SHARE_LINK: 'beacon__share_link',
 } as const;
 
 const PartitionsBase = {

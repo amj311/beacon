@@ -1,6 +1,7 @@
 .git
 node_modules
-dist
 android
 .env
 .env.deploy
+downloads
+.capgo*

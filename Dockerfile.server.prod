@@ -4,8 +4,8 @@ RUN apt-get update -y && apt-get install -y openssl
 WORKDIR /app
 COPY . .
 COPY .env.prod .env
-RUN yarn
-RUN yarn build-only
-# RUN yarn --production
+RUN yarn --production
+
+# web app expected to have been built and copied above into /app/dist
 
 CMD ["yarn", "server"]

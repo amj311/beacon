@@ -11,6 +11,7 @@ VERSION_FILE="$ROOT_DIR/version.json"
 VERSION_BUMP="patch"   # default bump type
 NO_BUMP=false
 FORCE=false
+LOCAL_ONLY=false
 
 for arg in "$@"; do
 	case "$arg" in
@@ -23,6 +24,9 @@ for arg in "$@"; do
 		--force)
 			FORCE=true
 			;;
+		--local-only)
+			LOCAL_ONLY=true
+			;;
 		*)
 			echo "Unknown flag: $arg" >&2
 			echo "Usage: $0 [--major|--minor|--patch|--no-bump|--force] [-v]" >&2
@@ -30,6 +34,14 @@ for arg in "$@"; do
 			;;
 	esac
 done
+
+# Refuse to deploy from a dirty working tree unless --force is provided.
+# Include untracked files so they cannot be accidentally omitted.
+if [[ "$FORCE" != true ]] && [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+	echo "Error: Working tree has uncommitted changes. Commit or stash them before deploying, or use --force to bypass." >&2
+	git status --short >&2
+	exit 1
+fi
 
 if [[ "$NO_BUMP" == false ]]; then
 	# Strip leading dashes so jq compares against plain names (major/minor/patch)
@@ -120,38 +132,41 @@ SIGNING_KEYSTORE="${ANDROID_KEYSTORE:-$ROOT_DIR/android/keystore.jks}"
 SIGNING_ALIAS="${ANDROID_KEY_ALIAS:-release}"
 SIGNING_PASSWORD="${ANDROID_KEY_PASSWORD:-release}"
 
-if [[ ! -f "$SIGNING_KEYSTORE" ]]; then
-	echo "Keystore not found at $SIGNING_KEYSTORE — generating a production signing key…"
-	keytool -genkeypair -v \
-		-dname "CN=beacon, OU=Engineering, O=Beacon, L=, ST=, C=US" \
-		-alias "$SIGNING_ALIAS" \
-		-keyalg RSA -keysize 2048 -validity 10000 \
-		-keystore "$SIGNING_KEYSTORE" \
-		-storepass "$SIGNING_PASSWORD" \
-		-keypass "$SIGNING_PASSWORD"
-	echo "Keystore generated at $SIGNING_KEYSTORE"
-	echo "⚠️  Keep this keystore and password safe — losing them means you can't update your app on the store."
-fi
-
-if [[ ! -f "$SIGNING_KEYSTORE" ]]; then
-	echo "Warning: Keystore not found at $SIGNING_KEYSTORE, skipping signing."
-else
-	echo "Signing APK with production keystore..."
-	BUILD_TOOLS="$ANDROID_HOME/build-tools"
-	APKSIGNER="$BUILD_TOOLS/${ANDROID_BUILD_TOOLS:-$(ls -1 "$BUILD_TOOLS" | sort -V | tail -1)}/apksigner"
-	if [[ ! -x "$APKSIGNER" ]]; then
-		echo "Error: apksigner not found at $APKSIGNER" >&2
-		exit 1
+if [[ "$SKIP_SIGNING" != "true" ]]; then
+	if [[ ! -f "$SIGNING_KEYSTORE" ]]; then
+		echo "Keystore not found at $SIGNING_KEYSTORE — generating a production signing key…"
+		keytool -genkeypair -v \
+			-dname "CN=beacon, OU=Engineering, O=Beacon, L=, ST=, C=US" \
+			-alias "$SIGNING_ALIAS" \
+			-keyalg RSA -keysize 2048 -validity 10000 \
+			-keystore "$SIGNING_KEYSTORE" \
+			-storepass "$SIGNING_PASSWORD" \
+			-keypass "$SIGNING_PASSWORD"
+		echo "Keystore generated at $SIGNING_KEYSTORE"
+		echo "⚠️  Keep this keystore and password safe — losing them means you can't update your app on the store."
 	fi
-	"$APKSIGNER" sign \
-		--ks "$SIGNING_KEYSTORE" \
-		--ks-key-alias "$SIGNING_ALIAS" \
-		--ks-pass "pass:$SIGNING_PASSWORD" \
-		--key-pass "pass:$SIGNING_PASSWORD" \
-		"$APK_PATH"
-	echo "APK signed successfully."
-fi
 
+	if [[ ! -f "$SIGNING_KEYSTORE" ]]; then
+		echo "Warning: Keystore not found at $SIGNING_KEYSTORE, skipping signing."
+	else
+		echo "Signing APK with production keystore..."
+		BUILD_TOOLS="$ANDROID_HOME/build-tools"
+		APKSIGNER="$BUILD_TOOLS/${ANDROID_BUILD_TOOLS:-$(ls -1 "$BUILD_TOOLS" | sort -V | tail -1)}/apksigner"
+		if [[ ! -x "$APKSIGNER" ]]; then
+			echo "Error: apksigner not found at $APKSIGNER" >&2
+			exit 1
+		fi
+		"$APKSIGNER" sign \
+			--ks "$SIGNING_KEYSTORE" \
+			--ks-key-alias "$SIGNING_ALIAS" \
+			--ks-pass "pass:$SIGNING_PASSWORD" \
+			--key-pass "pass:$SIGNING_PASSWORD" \
+			"$APK_PATH"
+		echo "APK signed successfully."
+	fi
+else
+	echo "⚠️ Skipping signing!!!"
+fi
 
 # ── Capgo bundle build, encrypt ──────────────────────────────
 
@@ -215,6 +230,13 @@ echo "$MANIFEST" > "$BUNDLE_DIR/${BUNDLE_VERSION}__manifest.json"
 # Copy encrypted file for local testing
 cp $ENCRYPTED_ZIP "$BUNDLE_DIR/${BUNDLE_VERSION}__bundle.zip"
 
+
+if [[ "$LOCAL_ONLY" == true ]]; then
+	echo "Finished! Not uploading to server or committing."
+	exit 0;
+fi
+
+
 # ── Deploy Docker ──────────────────────────────────────────────
 
 echo "Deploying production services..."
@@ -243,7 +265,7 @@ echo "Uploading Capgo bundle (v${BUNDLE_VERSION}) to the production host..."
 ssh "$SSH_TARGET" "mkdir -p '$REMOTE_DOWNLOAD_DIR'"
 scp "$ENCRYPTED_ZIP" "$SSH_TARGET:$REMOTE_DOWNLOAD_DIR/${BUNDLE_VERSION}__bundle.zip.tmp"
 ssh "$SSH_TARGET" "mv '$REMOTE_DOWNLOAD_DIR/${BUNDLE_VERSION}__bundle.zip.tmp' '$REMOTE_DOWNLOAD_DIR/${BUNDLE_VERSION}__bundle.zip'"
-scp "${BUNDLE_VERSION}__manifest.json" "$SSH_TARGET:$REMOTE_DOWNLOAD_DIR/${BUNDLE_VERSION}__manifest.json.tmp"
+scp "$BUNDLE_DIR/${BUNDLE_VERSION}__manifest.json" "$SSH_TARGET:$REMOTE_DOWNLOAD_DIR/${BUNDLE_VERSION}__manifest.json.tmp"
 ssh "$SSH_TARGET" "mv '$REMOTE_DOWNLOAD_DIR/${BUNDLE_VERSION}__manifest.json.tmp' '$REMOTE_DOWNLOAD_DIR/${BUNDLE_VERSION}__manifest.json'"
 
 # Symlink latest bundle

@@ -29,7 +29,6 @@ const request = axios.create({
 })
 
 request.interceptors.request.use(async (config) => {
-	console.log("REQUESTURL "+config.baseURL)
 	const token = AuthService.getValidToken() ? await CryptoUtils.sha256Hash(AuthService.getValidToken()!) : null;
 	if (token) {
 		config.headers.Authorization = token;

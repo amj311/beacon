@@ -50,6 +50,14 @@ model LocationShare {
     @@id([from_device_id, to_device_id])
 }
 
+
+model ShareLink {
+    from_device_id String   @unique
+	code String @unique
+    expires_at_seconds   Int
+    payload  String
+}
+
 model ShareRequest {
     from_device_id String   @unique
     to_device_id   String

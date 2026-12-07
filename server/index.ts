@@ -70,7 +70,7 @@ app.post('/api/updates/check', async (request, reply) => {
 	const bundleUrl = request.protocol + '://' + request.host + `/api/downloads/bundle/${version.bundleLatest}`;
 	console.log(bundleUrl);
 
-	const manifestPath = path.join(__dirname, (process.env.BUNDLES_PATH || '/downloads'), `/${version.bundleLatest}__manifest.json`);
+	const manifestPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/${version.bundleLatest}__manifest.json`);
 	const { default: versionManifest } = await import(manifestPath);
 	console.log(versionManifest)
 
@@ -85,7 +85,8 @@ app.post('/api/updates/check', async (request, reply) => {
 
 // Serve the APK copied to the production host by deploy.sh.
 app.get('/api/downloads/android/latest', (request, reply) => {
-	const apkPath = path.join(__dirname, (process.env.BUNDLES_PATH || '/downloads'), '/android-latest.apk');
+	const apkPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), '/android-latest.apk');
+	console.log("getting apk", apkPath)
 	if (!existsSync(apkPath)) {
 		return reply.status(404).send({ message: 'Android app download is not available' });
 	}
@@ -100,14 +101,14 @@ app.get('/api/downloads/bundle/:version', (request, reply) => {
 	const { version } = request.params as any;
 	console.log("DOWNLOADING BUNDLE!!!", version)
 	console.log(path.join(__dirname, process.env.BUNDLES_PATH || ''))
-	const bundlePath = path.join(__dirname, (process.env.BUNDLES_PATH || '/downloads'), `/${version}__bundle.zip`);
+	const bundlePath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/${version}__bundle.zip`);
 	if (!existsSync(bundlePath)) {
 		return reply.status(404).send({ message: 'Bundle download is not available' });
 	}
 
 	return reply
     	.type('application/zip')
-		.header('Content-Disposition', 'filename="bundle-${bundleVersion}.zip"')
+		.header('Content-Disposition', `filename="bundle-${version}.zip"`)
 		.send(createReadStream(bundlePath));
 });
 

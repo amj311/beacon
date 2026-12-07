@@ -7,7 +7,8 @@ import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js'
 import { HDKey } from "micro-ed25519-hdkey";
 import type { Challenge } from "@core/models/Device";
-import type { EncryptedLocationPayload, ProfileDetails, ShareRequest, TimelineNode } from "@core/models/LocationShare";
+import type { EncryptedLocationPayload, ProfileDetails, ShareInit, ShareLink, ShareRequest, TimelineNode } from "@core/models/LocationShare";
+import { time } from "./timeUtils";
 
 const path = "m/44'/1234'/0'/0'";
 
@@ -127,6 +128,8 @@ export const CryptoUtils = {
 	createShareRequest,
 	unwrapShareRequest,
 	generateVerificationCode,
+	generateShareLink,
+	decryptShareLink,
 	// fromBase64,
 	// toBase64,
 
@@ -451,5 +454,238 @@ function decryptLocation(groupKey: Bytes, payload: EncryptedLocationPayload): Ti
 		return JSON.parse(new TextDecoder().decode(plaintextBytes));
 	} catch (e) {
 		throw new Error("Decryption failed: Integrity check failed.");
+	}
+}
+
+
+/**
+ * PASSWORD PROTECTED LINK SHARING
+ */
+
+
+// ── tunables ──────────────────────────────────────────────
+/**
+ * Number of SHA-256 iterations for password stretching.
+ * (link TTL < 24 h).  Raise it for longer-lived secrets.
+ */
+const STRETCH_ITERATIONS = 10_000;
+
+const SALT_LEN  = 16;   // bytes, random per link
+const NONCE_LEN = 24;   // bytes, XChaCha20-Poly1305 nonce
+const KEY_LEN   = 32;   // bytes, XChaCha20 key
+const VERSION   = 0x01; // 1 byte, so the schema can evolve
+
+// ── helpers ───────────────────────────────────────────────
+
+function concatBytes(...arrs: Uint8Array[]): Uint8Array {
+  const total = arrs.reduce((n, a) => n + a.length, 0);
+  const out   = new Uint8Array(total);
+  let off = 0;
+  for (const a of arrs) { out.set(a, off); off += a.length; }
+  return out;
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function fromHex(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+// ── key derivation ────────────────────────────────────────
+//
+//  1.  Stretch  :  hash = SHA-256^N ( UTF-8(password) ‖ salt )
+//      This is intentionally slow so a stolen DB row is expensive
+//      to brute-force  (≈ 100 k hashes / guess).
+//
+//  2.  Derive   :  key = HKDF-SHA256( IKM = stretchedHash,
+//                                   salt = same salt,
+//                                   info = "temp-link/v1",
+//                                   L   = 32 )
+//      HKDF gives us a uniform 32-byte key regardless of password
+//      length / entropy and isolates this key from any other key
+//      the app might derive from the same mnemonic.
+
+function deriveKey(password: string, salt: Uint8Array): Uint8Array {
+  // 1 – stretch
+  let hash = sha256(concatBytes(new TextEncoder().encode(password), salt));
+  for (let i = 1; i < STRETCH_ITERATIONS; i++) {
+    hash = sha256(hash);
+  }
+
+  // 2 – HKDF  (info string namespaces the derived key)
+  return hkdf(sha256, hash, salt, new TextEncoder().encode("temp-link/v1"), KEY_LEN);
+}
+
+// ── public types ──────────────────────────────────────────
+//
+// The blob you store in your DB is a single hex string:
+//
+//   VERSION (1 B) | SALT (16 B) | NONCE (24 B) | CT‖TAG (payload + 16 B)
+//
+// No password material is in this string.
+
+export interface EncryptedLinkPayload {
+  /** The hex-encoded blob you persist in the DB column. */
+  blob: string;
+}
+
+// ── encrypt (sender side, runs on the owner's device) ─────
+
+/**
+ * Generate passphrases for the user to prevent reuse
+ */
+
+const CODE_ALPHABET = "0123456789BCDEFGHJKMNPQRSTVWXYZ"; // 32 chars
+const CODE_LENGTH   = 12;
+
+function generateLinkCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  let code = "";
+  for (let i = 0; i < CODE_LENGTH; i++) {
+    code += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  }
+  // display grouping: K7X2-9FQ4-MT31
+  return code.replace(/(.{4})/g, "$1-").replace(/-$/, "");
+}
+
+
+/**
+ * Encrypt an arbitrary JSON-serialisable payload with a user-supplied
+ * password.  Returns a hex string safe to store in a text column.
+ *
+ * @param payload  Any JSON-serialisable object (e.g. `{ pubKey, expiry }`).
+ * @param password  Chosen by the user at link-creation time.
+ */
+export function encryptWithPassword(
+  payload: unknown,
+  password: string,
+): string {
+
+  if (!password || password.length < 8) {
+    throw new Error("Password must be at least 8 characters.");
+  }
+
+  // 1 – random salt & nonce
+  const salt  = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+  const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LEN));
+
+  // 2 – derive the 32-byte XChaCha20 key
+  const key = deriveKey(password, salt);
+
+  // 3 – serialise the JSON payload to bytes
+  const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+
+  // 4 – AEAD encrypt  (ciphertext + 16-byte Poly1305 tag are concatenated
+  //    by noble, so the returned Uint8Array is ct.length + 16)
+  const ct = xchacha20poly1305(key, nonce).encrypt(plaintext);
+
+  // 5 – pack  [ VERSION | SALT | NONCE | CT‖TAG ]
+  const blob = concatBytes(
+    Uint8Array.of(VERSION),
+    salt,
+    nonce,
+    ct,
+  );
+
+  return toHex(blob);
+}
+
+// ── decrypt (receiver side, runs when the link is opened) ─
+
+/**
+ * Decrypt the blob stored in the DB back to the original payload.
+ * Throws on wrong password, tampered blob, or corrupted JSON.
+ *
+ * @param blobHex  The hex string from the DB column.
+ * @param password  The same password the owner chose at creation time.
+ */
+export function decryptWithPassword(
+  blobHex: string,
+  password: string,
+): unknown {
+
+  const raw = fromHex(blobHex);
+
+//   // 1 – verify version & minimum length
+//   if (raw[0] !== VERSION) {
+//     throw new Error("Unsupported blob version.");
+//   }
+  const minLen = 1 + SALT_LEN + NONCE_LEN + 16; // 16 = Poly1305 tag
+  if (raw.length < minLen) {
+    throw new Error("Blob is too short to be valid.");
+  }
+
+  // 2 – unpack
+  const offset  = 1;
+  const salt    = raw.slice(offset, offset + SALT_LEN);
+  const nonce   = raw.slice(offset + SALT_LEN, offset + SALT_LEN + NONCE_LEN);
+  const ctWithTag = raw.slice(offset + SALT_LEN + NONCE_LEN);      
+  
+  // 3 – derive the same key the sender used
+  const key = deriveKey(password, salt);
+
+  // 4 – AEAD decrypt  (verifies the Poly1305 tag; throws on mismatch)
+  let plaintext: Uint8Array;
+  try {
+    plaintext = xchacha20poly1305(key, nonce).decrypt(ctWithTag);
+  } catch {
+    // Wrong password or tampered ciphertext – don't leak which.
+    throw new Error("Decryption failed.  Check the password and link integrity.");
+  }
+
+  // 5 – parse JSON
+  try {
+    return JSON.parse(new TextDecoder().decode(plaintext));
+  } catch {
+    throw new Error("Decrypted payload is not valid JSON.");
+  }
+}
+
+// const testPayload = { message: 'you got me' };
+// const password = generateLinkCode();
+// console.log(password);
+// const hexed = encryptWithPassword(testPayload, password);
+// const unhexed = decryptWithPassword(hexed, password);
+// console.log({
+// 	password,
+// 	hexed,
+// 	unhexed,
+// })
+
+
+function generateShareLink(initPayload: ShareInit) {
+	const password = generateLinkCode();
+	const hexed = encryptWithPassword(initPayload, password);
+	const expires_at_iso = time(1, 'hour').fromNow.ms;
+	const code = generateVerificationCode(fromBase64url(hexed));
+
+	const link: ShareLink = {
+		from_device_id: initPayload.fromDeviceId,
+		expires_at_ms: expires_at_iso,
+		code,
+		payload: hexed,
+	}
+	return {
+		password,
+		link,
+	}
+}
+
+function decryptShareLink(password: string, link: ShareLink) {
+	if (link.expires_at_ms < Date.now()) {
+		throw new Error("link expired!")
+	}
+	try {
+		return decryptWithPassword(link.payload, password);
+	}
+	catch (e) {
+		console.error(e);
+		throw new Error("Failed. Check password.")
 	}
 }

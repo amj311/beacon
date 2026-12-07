@@ -77,6 +77,18 @@ export type ShareInit = {
 }
 
 /**
+ * A public link for letting others request sharing location with you.
+ * Stored on DB. A pin or password may be used to encrypt the payload.
+ */
+export type ShareLink = {
+	from_device_id: string,
+	code: string,
+	expires_at_ms: number,
+	/** hex encoded ShareInit payload, password required to encrypt/decrypt */
+	payload: string,
+}
+
+/**
  * Returned from receiving device so offering device can extract share key
  */
 export type ShareRequest = {

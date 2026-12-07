@@ -20,6 +20,10 @@ class Time {
 	get date() {
 		return new Date(this.ms);
 	}
+
+	get iso() {
+		return this.date.toISOString();
+	}
 }
 
 export function time(...units: TimeUnitInput) {

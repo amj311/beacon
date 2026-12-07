@@ -7,7 +7,7 @@ import Stepper from 'primevue/stepper';
 import StepPanels from 'primevue/steppanels';
 import StepPanel from 'primevue/steppanel';
 import QrScanner from './QrScanner.vue';
-import { ACTIVE_REQUEST_THRESHOLD_MS, type EncryptedLocationPayload, type LocationShareApi, type ProfileDetails, type ShareInit, type ShareRequest, type TimelineNode } from '@core/models/LocationShare.js';
+import { ACTIVE_REQUEST_THRESHOLD_MS, type EncryptedLocationPayload, type LocationShareApi, type ProfileDetails, type ShareInit, type ShareLink, type ShareRequest, type TimelineNode } from '@core/models/LocationShare.js';
 import request from '@/services/request.js';
 import { CryptoUtils } from '@core/utils/crypto.js';
 import { AuthService } from '@/services/authService.js';
@@ -21,17 +21,41 @@ import ProfileAvatar from './ProfileAvatar.vue';
 import { deviceLog, peek, wait } from '@core/utils/miscUtils.js';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { pullLocation } from '@core/utils/geoUtils.js';
+import { StorageService, StorageKeys } from '@/services/StorageService.js';
+import { useRouter } from 'vue-router';
 
 const drawerModal = ref<InstanceType<typeof DrawerModal> | null>(null);
 
 defineExpose({ open });
 
 const mode = ref<'approve' | 'request' | 'complete'>('approve');
+const makeRequestMode = ref<'qr' | 'link'>('qr');
 const step = ref(1);
 
 async function open() {
+	updateShareInit();
 	mode.value = 'approve';
 	step.value = 1;
+	
+	// Try to load existing link from local storage
+	const savedLink = await StorageService.get<{
+		code: string;
+		password: string;
+		expires_at_ms: number;
+		payload: string;
+	}>(StorageKeys.SHARE_LINK, null);
+	
+	if (savedLink && savedLink.expires_at_ms > Date.now()) {
+		// Use existing link
+		localLink.value = savedLink;
+	} else {
+		// Clean up expired link
+		if (savedLink) {
+			await StorageService.delete(StorageKeys.SHARE_LINK);
+		}
+		localLink.value = null;
+	}
+	
     drawerModal.value?.trigger()?.open();
 	startPolling();
 }
@@ -42,6 +66,22 @@ const confirmErrorMessage = ref('');
 
 const shareFromPayload = ref<ShareInit>();
 const shareProfile = ref(true);
+
+// Local link state for link-based sharing
+const localLink = ref<{
+	code: string;
+	password: string;
+	expires_at_ms: number;
+	payload: string;
+} | null>(null);
+
+const isGeneratingLink = ref(false);
+
+// Link input drawer state
+const showLinkInput = ref(false);
+const linkCodeInput = ref('');
+const linkPasswordInput = ref('');
+const linkFetchError = ref('');
 
 // Perhaps useful for a cycling qr in the future
 function updateShareInit() {
@@ -55,7 +95,103 @@ function updateShareInit() {
 	};
 	deviceLog("SHARE INIT PAYLOAD", shareFromPayload.value)
 }
-updateShareInit();
+/**
+ * Generate a new share link and save it to local storage.
+ */
+async function generateAndSaveLink() {
+	isGeneratingLink.value = true;
+	try {
+		const { device_id, exchange_public_key } = (AuthService.deviceCredentials || {});
+		const initPayload: ShareInit = {
+			role: 'share_init',
+			fromDeviceId: device_id || '',
+			expiresAt: Date.now() + ACTIVE_REQUEST_THRESHOLD_MS,
+			fromExchangeKey: exchange_public_key || '',
+			profile: shareProfile.value ? useUserStore().profile : null,
+		};
+		
+		const { password, link } = await CryptoUtils.generateShareLink(initPayload);
+		
+		// Save to local storage
+		await StorageService.set(StorageKeys.SHARE_LINK, {
+			code: link.code,
+			password,
+			expires_at_ms: link.expires_at_ms,
+			payload: link.payload,
+		});
+		
+		localLink.value = {
+			code: link.code,
+			password,
+			expires_at_ms: link.expires_at_ms,
+			payload: link.payload,
+		};
+		
+		// Also save to server so others can look it up
+		await request.post('/shares/link/me', {
+			code: link.code,
+			expires_at_ms: link.expires_at_ms,
+			payload: link.payload,
+		});
+		
+		deviceLog("SHARE LINK GENERATED", { code: link.code, expires_at_ms: link.expires_at_ms });
+	} catch (e) {
+		console.error('Failed to generate share link:', e);
+		confirmErrorMessage.value = 'Failed to generate share link';
+	} finally {
+		isGeneratingLink.value = false;
+	}
+}
+
+function refreshLink() {
+	generateAndSaveLink();
+}
+
+async function handleLinkInput() {
+	linkFetchError.value = '';
+	const code = linkCodeInput.value.trim();
+	const password = linkPasswordInput.value.trim();
+	
+	if (!code || !password) {
+		linkFetchError.value = 'Both code and password are required.';
+		return;
+	}
+	
+	try {
+		const { data } = await request.get(`/shares/link/lookup/${code}`);
+		
+		if (!data.data) {
+			linkFetchError.value = 'Link not found or expired.';
+			return;
+		}
+		
+		const link = data.data;
+		
+		// Try to decrypt with the provided password
+		const initPayload = CryptoUtils.decryptShareLink(password, link) as ShareInit;
+
+		// Validate the decrypted payload
+		if (!initPayload.fromDeviceId 
+			|| initPayload.fromDeviceId === AuthService.deviceCredentials!.device_id
+			|| !initPayload.fromExchangeKey
+		) {
+			linkFetchError.value = 'Invalid or expired link.';
+			return;
+		}
+		
+		void moveToCreateRequestPage(initPayload);
+	} catch (e) {
+		console.error('Failed to fetch/decrypt link:', e);
+		linkFetchError.value = 'Failed to load link. Check the code and password.';
+	}
+}
+
+function formatPasswordInput(event: Event) {
+	const input = event.target as HTMLInputElement;
+	const raw = input.value.replace(/-/g, ''); // silently strip dashes
+	// Auto-format with dashes every 4 chars: XXXX-XXXX-XXXX
+	linkPasswordInput.value = raw.replace(/(.{4})/g, '$1-').replace(/-$/, '').toUpperCase();
+}
 
 // receiving device creates share request
 const reciprocateShare = ref(true);
@@ -140,6 +276,7 @@ function handleInitCodes(codes: Array<string>) {
 async function moveToCreateRequestPage(initPayload: ShareInit) {
 	confirmErrorMessage.value = "";
 	isConfirming.value = true;
+	console.log("here")
 
 	try {
 		const wrappedKey = await CryptoUtils.createShareRequest(
@@ -155,6 +292,7 @@ async function moveToCreateRequestPage(initPayload: ShareInit) {
 			acting_device_id: wrappedKey.request.to_device_id,
 			reciprocate: reciprocateShare.value,
 		});
+		console.log("HERE! MADE REQUEST!")
 		if (data.data) {
 			shareFromPayload.value = initPayload;
 			shareRequest.value = data.data;
@@ -171,6 +309,7 @@ async function moveToCreateRequestPage(initPayload: ShareInit) {
 	}
 
 	isConfirming.value = false;
+	mode.value = 'request';
 	step.value = 2;
 }
 
@@ -234,6 +373,7 @@ const groupFingerprint = ref('');
 const codeConfirm = ref('');
 const toProfile = ref<ProfileDetails>();
 const otherDeviceLocation = ref<TimelineNode | null>();
+const router = useRouter();
 
 async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 	const otherDeviceId = mode.value === 'approve' ? shareRequest.value!.to_device_id : shareRequest.value!.from_device_id;
@@ -258,7 +398,7 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 	setTimeout(async () => {
 		drawerModal.value?.trigger()?.close();
 		await wait(100);
-		useShareStore().beginEditShare(otherDeviceId);
+		router.push('/selected/'+otherDeviceId);
 	}, 1000);
 }
 
@@ -271,8 +411,8 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 				<StepPanel :value="1">
 					<div class="flex flex-column gap-4">
 						<p>Share your location with this QR code:</p>
-						<div class="square relative">
-							<QrCode :payload="JSON.stringify(shareFromPayload)" :class="{ 'opacity-50': pollTimedOut }">
+						<div class="square relative" style="width: 80%; margin: 0 auto">
+							<QrCode v-if="shareFromPayload" :payload="JSON.stringify(shareFromPayload)" :class="{ 'opacity-50': pollTimedOut }">
 								<template #center v-if="shareProfile">
 									<ProfileAvatar :profile="useUserStore().profile" :size="5" />
 								</template>
@@ -291,7 +431,32 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 							<ToggleSwitch binary v-model="shareProfile" @change="updateShareInit" inputId="shareProfile" />
 							<div>Include profile details</div>
 						</label>
-						<Button text icon="pi pi-qrcode" label="Scan a code" @click="() => { endPolling(); mode = 'request' }" />
+						<!-- Link sharing option -->
+						<div class="border-top surface-border">
+							<p class="text-sm text-color-secondary mb-2">Or share via link:</p>
+							<div v-if="localLink" class="flex flex-column gap-2">
+								<div class="flex flex-column gap-1">
+									<small class="text-color-secondary">Link Code:</small>
+									<div class="code-box">{{ localLink.code }}</div>
+								</div>
+								<div class="flex flex-column gap-1">
+									<small class="text-color-secondary">Password (share with the other party):</small>
+									<div class="code-box">{{ localLink.password }}</div>
+								</div>
+								<div class="flex-row-center gap-2 text-sm text-color-secondary">
+									<span>Expires: {{ new Date(localLink.expires_at_ms).toLocaleTimeString('en-us', { hour: 'numeric', minute: 'numeric' }) }}</span>
+									<div class="flex-grow-1" />
+									<Button text size="small" icon="pi pi-refresh" label="Refresh" @click="refreshLink" />
+								</div>
+							</div>
+							<div v-else class="flex-col-center">
+								<Button :loading="isGeneratingLink" outlined label="Generate share link" icon="pi pi-link" @click="generateAndSaveLink" />
+							</div>
+						</div>
+						<div class="flex-column">
+							<Button text icon="pi pi-qrcode" label="Scan a code" @click="() => { endPolling(); mode = 'request'; makeRequestMode = 'qr'; }" />
+							<Button text icon="pi pi-share-alt" label="Enter a code" @click="() => { endPolling(); mode = 'request'; makeRequestMode = 'link'; }" />
+						</div>
 					</div>
 				</StepPanel>
 				<StepPanel :value="2">
@@ -318,14 +483,47 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 				<!-- SCAN SOMEONES QR -->
 				<StepPanel :value="1">
 					<div class="flex flex-column gap-4">
-						<p>Scan a QR code to begin location sharing:</p>
-						<QrScanner v-if="step === 1" @detect="handleInitCodes" :loading="isConfirming" />
+						<template v-if="makeRequestMode === 'qr'">
+							<p>Scan a QR code to begin location sharing:</p>
+							<QrScanner v-if="step === 1" @detect="handleInitCodes" :loading="isConfirming" />
+						</template>
+						<template v-else>
+							<div class="flex flex-column gap-1">
+								<label for="linkCode">Share Code</label>
+								<InputText 
+									id="linkCode" 
+									v-model="linkCodeInput" 
+									placeholder="123456"
+									class="text-center font-semibold"
+									style="font-family: monospace !important"
+									@keyup.enter="handleLinkInput"
+								/>
+							</div>
+							<div class="flex flex-column gap-1">
+								<label for="linkPassword">Password</label>
+								<InputText 
+									id="linkPassword" 
+									:value="linkPasswordInput"
+									@input="formatPasswordInput"
+									type="text"
+									placeholder="XXXX-XXXX-XXXX" 
+									class="text-center font-semibold"
+									style="font-family: monospace !important"
+									maxlength="14"
+									@keyup.enter="handleLinkInput"
+								/>
+							</div>
+							<Message v-if="linkFetchError" severity="warn">{{ linkFetchError }}</Message>
+						</template>
 						<label class="flex-row-center gap-2" for="reciprocateShare">
 							<ToggleSwitch binary v-model="reciprocateShare" @change="updateShareInit" inputId="reciprocateShare" />
 							<div>Share my location as well</div>
 						</label>
 						<Message v-if="confirmErrorMessage" severity="warn">{{ confirmErrorMessage }}</Message>
-						<Button text label="Back" @click="mode = 'approve'" />
+						<div class="flex-column">
+							<Button v-if="makeRequestMode === 'link'" label="Load Link" icon="pi pi-search" :disabled="!linkCodeInput.trim() || !linkPasswordInput.trim()" @click="handleLinkInput" />
+							<Button text label="Back" @click="mode = 'approve'" />
+						</div>
 					</div>
 				</StepPanel>
 				<StepPanel :value="2">

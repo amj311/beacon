@@ -86,7 +86,7 @@ const usePrivatePrompt = defineStore('privatePrompt', () => {
 		config.value.fields = jsonCopy(config.value.fields || []);
 
 		// Open the prompt modal
-		modal.value?.open();
+		modal.value?.trigger()?.open();
 
 		// Return a new promise that will be resolved when the user interacts with the prompt
 		return new Promise<PromptResponse>((resolve) => {
@@ -179,7 +179,7 @@ export default {
 		}
 
 		function close() {
-			modalRef.value?.close();
+			modalRef.value?.trigger()?.close();
 		}
 
 		// Handle Enter key to submit

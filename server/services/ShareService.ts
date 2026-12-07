@@ -2,7 +2,7 @@ import { prisma } from "../../prisma/client";
 import { time } from "@core/utils/timeUtils";
 import type { LocationShare as LocationShareDb } from "@prisma/client";
 import { normalizeToArray } from "@core/utils/miscUtils";
-import { ACTIVE_REQUEST_THRESHOLD_MS, type EncryptedLocationPayload, type LocationShareApi, type ShareRequest } from "@core/models/LocationShare";
+import { ACTIVE_REQUEST_THRESHOLD_MS, type EncryptedLocationPayload, type LocationShareApi, type ShareLink, type ShareRequest } from "@core/models/LocationShare";
 
 export const ShareService = {
 	async getSharedWithDevice(device_id: string, locationSince?: string) {
@@ -223,7 +223,116 @@ export const ShareService = {
 				}
 			})
 		}
-	}
+	},
+
+	// Helper to convert seconds from DB to milliseconds for internal use
+	secondsToMs(seconds: number): number {
+		return seconds * 1000;
+	},
+
+	// Helper to check if the link is expired
+	isLinkExpired(link: any): boolean {
+		const expiresAt = link.expires_at_seconds;
+		// Check if the expiry time stored in seconds is less than current time in seconds
+		return expiresAt < Math.floor(Date.now() / 1000);
+	},
+
+	/**
+	 * Retrieves the active share link for a given device.
+	 * Self-cleans expired links.
+	 */
+	async getShareLink(from_device_id: string): Promise<ShareLink | null> {
+		const link = await prisma.shareLink.findUnique({
+			where: {
+				from_device_id,
+			},
+		});
+
+		if (!link) {
+			return null;
+		}
+
+		if (this.isLinkExpired(link)) {
+			await prisma.shareLink.delete({
+				where: {
+					from_device_id,
+				}
+			});
+			return null;
+		}
+
+		return {
+			from_device_id: link.from_device_id,
+			code: link.code,
+			expires_at_ms: this.secondsToMs(link.expires_at_seconds), // Convert seconds to ms for TS type
+			payload: link.payload,
+		};
+	},
+
+	/**
+	 * Upserts (creates or updates) the share link for a device, effectively regenerating the link.
+	 * @param linkData Contains the code, expiry time, and payload for the new link.
+	 */
+	async upsertShareLink({ from_device_id, code, expires_at_ms, payload }: { from_device_id: string, code: string, expires_at_ms: number, payload: string }): Promise<ShareLink> {
+		const seconds = Math.floor(expires_at_ms / 1000);
+		
+		// Upsert over existing device id - only one each
+		const link = await prisma.shareLink.upsert({
+			where: {
+				from_device_id: from_device_id,
+			},
+			create: {
+				from_device_id: from_device_id,
+				code: code,
+				expires_at_seconds: seconds,
+				payload: payload,
+			},
+			update: {
+				code: code,
+				expires_at_seconds: seconds,
+				payload: payload,
+			}
+		});
+
+		return {
+			from_device_id: link.from_device_id,
+			code: link.code,
+			expires_at_ms: this.secondsToMs(link.expires_at_seconds),
+			payload: link.payload,
+		};
+	},
+
+	/**
+	 * Retrieves the share link by its public code.
+	 * Self-cleans expired links.
+	 */
+	async getShareLinkByCode(code: string): Promise<ShareLink | null> {
+		const link = await prisma.shareLink.findUnique({
+			where: {
+				code,
+			},
+		});
+
+		if (!link) {
+			return null;
+		}
+
+		if (this.isLinkExpired(link)) {
+			await prisma.shareLink.delete({
+				where: {
+					code,
+				}
+			});
+			return null;
+		}
+		
+		return {
+			from_device_id: link.from_device_id,
+			code: link.code,
+			expires_at_ms: this.secondsToMs(link.expires_at_seconds),
+			payload: link.payload,
+		};
+	},
 };
 
 function dbShareToStandardMany(shares: Array<NonNullable<LocationShareDb>>): Array<LocationShareApi> {
