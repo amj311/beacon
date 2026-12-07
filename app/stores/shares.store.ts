@@ -157,6 +157,30 @@ export const useShareStore = defineStore('share', () => {
 		updateHydratedShares();
 	}
 
+	async function revokeShare(other_device_id: string) {
+		const { data } = await request.delete('/shares/revoke-both', {
+			data: {
+				from_device_id: other_device_id,
+				to_device_id: useUserStore().deviceId,
+				acting_device_id: useUserStore().deviceId,
+			}
+		});
+		if (!data.success) {
+			throw new Error(data.message || 'Failed to revoke share');
+		}
+
+		// Remove device data from local storage
+		delete linkedDevices.value[other_device_id];
+		await StorageService.delete(StorageKeys.linkedDeviceData(other_device_id));
+		await StorageService.set(StorageKeys.LINKED_DEVICES, Array.from(Object.keys(linkedDevices.value)));
+
+		// Remove from loaded shares arrays
+		loadedSharesToDevice.value = loadedSharesToDevice.value.filter(s => s.from_device_id !== other_device_id);
+		loadedSharesFromDevice.value = loadedSharesFromDevice.value.filter(s => s.to_device_id !== other_device_id);
+
+		updateHydratedShares();
+	}
+
 	return {
 		sharedToDevice,
 		sharedFromDevice,
@@ -180,6 +204,7 @@ export const useShareStore = defineStore('share', () => {
 		editingShare,
 		upsertShareConfig,
 		saveNewShare,
+		revokeShare,
 
 		async writeLocationCityString(device_id: string, nodeTimestamp: number, cityString: string) {
 			const data = linkedDevices.value[device_id];

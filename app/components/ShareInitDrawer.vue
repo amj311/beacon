@@ -454,7 +454,7 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 							</div>
 						</div>
 						<div class="flex-column">
-							<Button text icon="pi pi-qrcode" label="Scan a code" @click="() => { endPolling(); mode = 'request'; makeRequestMode = 'qr'; }" />
+							<Button text icon="pi pi-qrcode" label="Scan a QR" @click="() => { endPolling(); mode = 'request'; makeRequestMode = 'qr'; }" />
 							<Button text icon="pi pi-share-alt" label="Enter a code" @click="() => { endPolling(); mode = 'request'; makeRequestMode = 'link'; }" />
 						</div>
 					</div>

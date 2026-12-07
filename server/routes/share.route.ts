@@ -209,5 +209,32 @@ export default (fastify, _, done) => {
 		}
 	});
 
+    /**
+     * DELETE /revoke
+     * Revokes both directions of a share between two devices.
+     * The acting device is marked as the revoker.
+     */
+    fastify.delete('/revoke-both', async (request, reply) => {
+        try {
+            const { from_device_id, to_device_id, acting_device_id } = request.body as {
+                from_device_id: string;
+                to_device_id: string;
+                acting_device_id: string;
+            };
+
+            if (!from_device_id || !to_device_id || !acting_device_id) {
+                return reply.status(400).send({ success: false, message: 'from_device_id, to_device_id, and acting_device_id are required' });
+            }
+
+            await ShareService.revokeShare(from_device_id, to_device_id, acting_device_id);
+            await ShareService.revokeShare(to_device_id, from_device_id, acting_device_id);
+            return { success: true };
+        }
+        catch (e) {
+            console.error(e);
+            return reply.status(500).send({ success: false, message: 'Failed to revoke share' });
+        }
+    });
+
     done();
 };

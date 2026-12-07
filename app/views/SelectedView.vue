@@ -14,6 +14,8 @@ import { wait } from '@core/utils/miscUtils';
 import type { Geofence } from '@core/models/LocationShare';
 import { ago } from '@core/utils/timeUtils';
 import { useGeofenceStore } from '@/stores/geofences.store';
+import { usePrompt } from '@/components/utils/PromptModal.vue';
+import { useToast } from '@/components/utils/Toast.vue';
 
 const userStore = useUserStore();
 
@@ -89,6 +91,22 @@ function newFence() {
 	router.push('/fence');
 }
 
+async function deleteConnection() {
+	const doIt = await usePrompt().delete({
+		message: "Deleting a connection between devices is irrecoverable. All data for the connection will be deleted from your device and your no location will no longer be shared. Are you sure you want to continue?"
+	})
+	if (!doIt) return;
+
+	try {
+		await useShareStore().revokeShare(share.value!.deviceId);
+		useToast().add({ severity: 'success', title: 'Success', message: 'Connection deleted successfully' });
+		router.push('/');
+	}
+	catch (e) {
+		useToast().add({ severity: 'error', title: 'Error', message: 'Failed to delete connection' });
+		console.error(e);
+	}
+}
 </script>
 
 
@@ -153,13 +171,15 @@ function newFence() {
 				</div>
 				<Button label="Add alert" icon="pi pi-plus" size="small" severity="secondary" @click="startAddAlert" />
 			</div>
+
+			<Button text severity="secondary" label="Delete connection" icon="pi pi-trash" @click="deleteConnection" />
 		</div>
 	</div>
 
 	<DrawerModal ref="addAlertDrawer">
 		<p>Select a fence to get notified when this device enters or exits the area:</p>
 		<div class="flex-column mt-2">
-			<Button v-for="fence in Array.from(Object.values(useGeofenceStore().geofences)).filter(fence => !deviceAlerts.some(a => a.geofenceId === fence.geofence_id))" text severity="secondary" class="flex-row-center justify-content-between p-0 pl-2" @click="doAddAlert(fence)">
+			<Button v-for="fence in Array.from(Object.values(useGeofenceStore().geofences)).filter(fence => !deviceAlerts.some(a => a.geofenceId === fence.geofence_id))" text severity="secondary" class="flex-row-center justify-content-between" @click="doAddAlert(fence)">
 				{{  fence.name }}
 				<!-- <Button text severity="secondary" icon="pi pi-pencil" @click="editFence" /> -->
 			</Button>

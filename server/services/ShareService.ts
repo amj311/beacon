@@ -225,6 +225,21 @@ export const ShareService = {
 		}
 	},
 
+	async revokeShare(from_device_id: string, to_device_id: string, acting_device_id: string) {
+		// Revoke the share from from_device_id -> to_device_id
+		await prisma.locationShare.updateMany({
+			where: {
+				from_device_id,
+				to_device_id,
+				revoked_at: null,
+			},
+			data: {
+				revoked_at: new Date(),
+				revoked_by_device_id: acting_device_id,
+			}
+		});
+	},
+
 	// Helper to convert seconds from DB to milliseconds for internal use
 	secondsToMs(seconds: number): number {
 		return seconds * 1000;
