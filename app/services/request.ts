@@ -2,6 +2,7 @@ import axios from "axios";
 import { AuthService } from "./authService";
 import { CryptoUtils } from "@core/utils/crypto";
 import { Capacitor } from "@capacitor/core";
+import { deviceLog } from "@core/utils/miscUtils";
 
 const getBaseURL = () => {
 	const configuredBaseURL = import.meta.env.VITE_API_BASE_URL;
@@ -23,6 +24,8 @@ const getBaseURL = () => {
 }
 
 export const baseApiUrl = getBaseURL();
+
+deviceLog("Base URL:", baseApiUrl);
 
 const request = axios.create({
 	baseURL: baseApiUrl,
