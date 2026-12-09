@@ -22,11 +22,13 @@ const getBaseURL = () => {
         : '/api';
 }
 
-export const baseURL = getBaseURL();
-console.log("BASEURL "+getBaseURL());
+export const baseApiUrl = getBaseURL();
+
 const request = axios.create({
-	baseURL,
+	baseURL: baseApiUrl,
 })
+
+export const mainAppUrl = baseApiUrl.replace('/api', '');
 
 request.interceptors.request.use(async (config) => {
 	const token = AuthService.getValidToken() ? await CryptoUtils.sha256Hash(AuthService.getValidToken()!) : null;

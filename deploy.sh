@@ -128,6 +128,7 @@ fi
 
 # ── Generate signing key if missing (production keystore) ─────────────
 
+SKIP_SIGNING="${SKIP_SIGNING:-false}"
 SIGNING_KEYSTORE="${ANDROID_KEYSTORE:-$ROOT_DIR/android/keystore.jks}"
 SIGNING_ALIAS="${ANDROID_KEY_ALIAS:-release}"
 SIGNING_PASSWORD="${ANDROID_KEY_PASSWORD:-release}"

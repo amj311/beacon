@@ -124,6 +124,9 @@ app.register((api, _, done) => {
     done();
 }, { prefix: '/api' });
 
+// Android Universal Links verification (served at domain root, not under /api)
+app.register(require('./routes/assetlinks.route'), { prefix: '' });
+
 // authenticated routes
 app.register((api, _, done) => {
 	api.addHook('preValidation', sessionAuthMiddleware);

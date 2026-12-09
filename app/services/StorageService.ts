@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { deviceLog } from '@core/utils/miscUtils';
 
 // ============================================
 // Native key-value storage handler
@@ -31,6 +32,12 @@ export const StorageKeys = {
 		return `${PartitionsBase.LINKED_DATA}__${device_id}` as AccessKey;
 	}
 } as const;
+
+type DataBackup_v1 = {
+	version: 1,
+	created_at: number,
+	data: Record<AccessKey, any>,
+}
 
 interface Adapter {
 	set(key: AccessKey, value: string): Promise<void>,
@@ -121,5 +128,56 @@ export const StorageService = {
 			console.warn('Failed to get from storage:', error);
 			throw error;
 		}
+	},
+
+	/**
+	 * For backing up all on-device data
+	 */
+	async extractAllData() {
+		const backup: DataBackup_v1 = {
+			version: 1,
+			created_at: Date.now(),
+			data: {} as Record<AccessKey, any>,
+		};
+
+		const storageKeys: Array<AccessKey> = [];
+
+		// static keys
+		for (const key of Object.values(KeysBase)) {
+			storageKeys.push(key);
+		}
+
+		// partition keys
+		// these must be constructed based on existing data
+		
+		// linked devices
+		const deviceIds = await this.get(StorageKeys.LINKED_DEVICES);
+		if (Array.isArray(deviceIds)) {
+			for (const id of deviceIds) {
+				storageKeys.push(StorageKeys.linkedDeviceData(id));
+			}
+		}
+
+		// After gathering all keys, extract their values
+		for (const key of storageKeys) {
+			backup.data[key] = await this.get(key, null);
+		}
+
+		return backup;
+	},
+
+	/**
+	 * Replace all device data with a backup
+	 */
+	async loadFromBackup(backup: DataBackup_v1) {
+		if (backup.version !== 1) {
+			throw new Error("Incompatible backup!");
+		}
+
+		for (const [key, value] of Object.entries(backup.data)) {
+			await this.set(key as AccessKey, value);
+		}
 	}
 }
+
+// ZQ3C-6V49-3XZM

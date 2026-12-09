@@ -13,7 +13,7 @@ import DrawerModal from '@/components/utils/DrawerModal.vue';
 import ProfileAvatar from '@/components/ProfileAvatar.vue';
 import ProfileEditDrawer from '@/components/ProfileEditDrawer.vue';
 import Icon from '@/components/utils/Icon.vue';
-import { onBeforeRouteLeave } from 'vue-router';
+import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import { wait } from '@core/utils/miscUtils';
 import { useMapStore } from '@/stores/map.store';
 import { ago } from '@core/utils/timeUtils';
@@ -21,11 +21,13 @@ import type { HydratedShare } from '@core/models/LocationShare';
 import { reverseGeocode } from '@/utils/reverseGeocode';
 import Async from '@/components/utils/Async.vue';
 import { useGeofenceStore } from '@/stores/geofences.store';
+import { getStoredParams, removeStoredParams } from '@/services/shareLinkService';
 
 const userStore = useUserStore();
 const settingsStore = useSettingsStore();
 const deviceStore = useDeviceStore();
 const isLoggedIn = computed(() => userStore.hasAuth);
+const route = useRoute();
 
 const profileDrawer = ref<InstanceType<typeof ProfileEditDrawer>>();
 const shareInitDrawer = ref<InstanceType<typeof ShareInitDrawer>>();
@@ -37,12 +39,30 @@ const isIn = ref(false);
 onMounted(async () => {
 	await nextTick();
 	isIn.value = true;
+	
+	// Check for share link params on mount and open drawer if present
+	void checkAndOpenShareLinkDrawer();
 });
 
 onBeforeRouteLeave(async () => {
 	isIn.value = false;
 	await wait(300);
-})
+});
+
+
+async function checkAndOpenShareLinkDrawer() {
+	const params = getStoredParams();
+	console.log(getStoredParams())
+	console.log(getStoredParams())
+	console.log(getStoredParams())
+	const id = typeof params?.shareLinkId === 'string' ? params?.shareLinkId : undefined;
+	const pw = typeof params?.shareLinkPassword === 'string' ? params?.shareLinkPassword : undefined;
+	if (id && pw && isLoggedIn.value) {
+		await wait(200);
+		await shareInitDrawer.value?.open(id, pw);
+		removeStoredParams();
+	}
+}
 
 </script>
 

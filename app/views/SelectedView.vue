@@ -99,11 +99,11 @@ async function deleteConnection() {
 
 	try {
 		await useShareStore().revokeShare(share.value!.deviceId);
-		useToast().add({ severity: 'success', title: 'Success', message: 'Connection deleted successfully' });
+		useToast().add({ tone: 'success', title: 'Success', message: 'Connection deleted successfully' });
 		router.push('/');
 	}
 	catch (e) {
-		useToast().add({ severity: 'error', title: 'Error', message: 'Failed to delete connection' });
+		useToast().add({ tone: 'error', title: 'Error', message: 'Failed to delete connection' });
 		console.error(e);
 	}
 }

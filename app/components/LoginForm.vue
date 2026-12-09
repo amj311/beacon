@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import 'leaflet/dist/leaflet.css';
 import Button from 'primevue/button';
 import { useUserStore } from '@/stores/user.store.js';
@@ -16,8 +16,12 @@ import { AuthService } from '@/services/authService.js';
 import { type ProfileDetails } from '@core/models/LocationShare.js';
 import ProfileEditor from './ProfileEditor.vue';
 import { Capacitor } from '@capacitor/core';
-import request from '@/services/request';
+import request, { mainAppUrl } from '@/services/request';
 import { useAppStore } from '@/stores/app.store.js';
+import RestoreDeviceDrawer from './RestoreDeviceDrawer.vue';
+import { getStoredParams } from '@/services/shareLinkService';
+import DrawerModal from './utils/DrawerModal.vue';
+import { wait } from '@core/utils/miscUtils.js';
 
 const userStore = useUserStore();
 const isAndroidPhoneBrowser = !Capacitor.isNativePlatform()
@@ -44,13 +48,13 @@ async function copyMnemonic() {
 		await navigator.clipboard?.writeText(mnemonic.value);
 		useToast().add({
 			title: "Copied!",
-			severity: 'success'
+			tone: 'success'
 		})
 	}
 	catch (e) {
 		useToast().add({
 			title: "Failed to copy",
-			severity: 'error'
+			tone: 'error'
 		})
 	}
 }
@@ -69,7 +73,7 @@ async function registerDevice() {
 		await AuthService.registerDevice(pin.value, mnemonic.value);
 		useToast().add({
 			title: "Device registered!",
-			severity: 'success'
+			tone: 'success'
 		});
 		await useUserStore().setDeviceProfile(profile.value);
 		await signinWithPassword();
@@ -96,6 +100,47 @@ async function signinWithPassword() {
 		isLoading.value = false;
 	}
 };
+
+const restoreDeviceDrawer = ref<InstanceType<typeof RestoreDeviceDrawer>>();
+function openRestore() {
+	console.log("Here");
+	restoreDeviceDrawer.value?.open();
+}
+
+const shareLinkModal = ref<InstanceType<typeof DrawerModal>>();
+const shareLinkUrl = ref('');
+
+function openShareLinkModal() {
+	shareLinkModal.value?.trigger()?.open();
+}
+
+/**
+ * Temporarily store the the link id and password (time-expires) to check for them again after logging in
+ */
+function deferLinkForLogin() {
+	shareLinkModal.value?.trigger()?.close();
+	// TODO
+}
+
+function openInApp() {
+	// Try the custom scheme first, then fall back to HTTPS URL
+	if (shareLinkUrl.value) {
+		window.location.assign(shareLinkUrl.value);
+	}
+}
+
+onMounted(async () => {
+	await wait(200);
+	const params = getStoredParams();
+
+	// if (shareLinkId) {
+	// 	shareLinkUrl.value = mainAppUrl + `?shareLinkId=${shareLinkId}&pw=${shareLinkPassword}`;
+	// };
+
+	// if (shareLinkId && shareLinkPassword) {
+	// 	openShareLinkModal();
+	// }
+})
 </script>
 
 <template>
@@ -125,7 +170,7 @@ async function signinWithPassword() {
 				<h1>Welcome to Beacon!</h1>
 				<br/>
 				<Button @click="view = 'register'">Setup this device</Button>
-				<Button text severity="secondary">Recover device</Button>
+				<Button text severity="secondary" @click="openRestore">Recover device</Button>
 			</div>
 
 			<!-- Login -->
@@ -133,7 +178,7 @@ async function signinWithPassword() {
 				<div>Enter your PIN to unlock the app</div>
 				<InputText v-model="pin" class="text-center" />
 				<Button @click="signinWithPassword" label="Unlock" :loading="isLoading"></Button>
-				<Button text severity="secondary">Recover device</Button>
+				<Button text severity="secondary" @click="openRestore">Recover device</Button>
 			</div>
 		</template>
 
@@ -208,6 +253,46 @@ async function signinWithPassword() {
 			</span>
 		</div>
 	</div>
+
+	<RestoreDeviceDrawer ref="restoreDeviceDrawer" />
+
+	<!-- Share link modal: shown when share link params are present and user is not authenticated -->
+	<DrawerModal
+		ref="shareLinkModal"
+		title="Location sharing invitation"
+		width="28rem"
+		:modal="true"
+		:block-scroll="true"
+	>
+		<div class="flex flex-column gap-3 py-2">
+			<p>
+				<i class="pi pi-map-marker" style="color: var(--p-primary-500)"/>
+				Someone has invited you to share locations with them.
+			</p>
+			<p>
+				<template v-if="userStore.deviceId">
+					Log in to accept the invitation.
+				</template>
+				<template v-else>
+					Set up your device first, then log in to accept the invitation.
+				</template>
+			</p>
+			<div class="flex flex-column gap-2">
+				<Button
+					label="Log in / Unlock"
+					icon="pi pi-sign-in"
+					@click="deferLinkForLogin()"
+				/>
+				<Button
+					label="Open in app"
+					icon="pi pi-external-link"
+					severity="secondary"
+					text
+					@click="openInApp"
+				/>
+			</div>
+		</div>
+	</DrawerModal>
 </template>
 
 <style scoped lang="scss">

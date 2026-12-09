@@ -123,8 +123,7 @@ onMounted(async () => {
 	const defaultLocationIdx = Math.floor(Math.random() * defaultCities.length);
 	const startLoc = defaultCities[defaultLocationIdx] || { let: 0, lng: 0 };
 
-	mapInstance = L.map(mapEl.value, { zoomControl: false }).setView([startLoc.lat, startLoc.lng], 11);
-    // L.control.zoom({ position: 'topright' }).addTo(mapInstance);
+	mapInstance = L.map(mapEl.value, { zoomControl: false, minZoom: 2 }).setView([startLoc.lat, startLoc.lng], 11);
 
 	const useStadia = (Capacitor.isNativePlatform() || location.href.includes('localhost'));
     const mapsUrl = useStadia

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import 'leaflet/dist/leaflet.css';
 import DrawerModal from './utils/DrawerModal.vue';
 import Button from 'primevue/button';
@@ -8,7 +8,7 @@ import StepPanels from 'primevue/steppanels';
 import StepPanel from 'primevue/steppanel';
 import QrScanner from './QrScanner.vue';
 import { ACTIVE_REQUEST_THRESHOLD_MS, type EncryptedLocationPayload, type LocationShareApi, type ProfileDetails, type ShareInit, type ShareLink, type ShareRequest, type TimelineNode } from '@core/models/LocationShare.js';
-import request from '@/services/request.js';
+import request, { mainAppUrl } from '@/services/request.js';
 import { CryptoUtils } from '@core/utils/crypto.js';
 import { AuthService } from '@/services/authService.js';
 import Message from 'primevue/message';
@@ -23,6 +23,8 @@ import ToggleSwitch from 'primevue/toggleswitch';
 import { pullLocation } from '@core/utils/geoUtils.js';
 import { StorageService, StorageKeys } from '@/services/StorageService.js';
 import { useRouter } from 'vue-router';
+import { Share } from '@capacitor/share';
+import { useToast } from './utils/Toast.vue';
 
 const drawerModal = ref<InstanceType<typeof DrawerModal> | null>(null);
 
@@ -32,7 +34,7 @@ const mode = ref<'approve' | 'request' | 'complete'>('approve');
 const makeRequestMode = ref<'qr' | 'link'>('qr');
 const step = ref(1);
 
-async function open() {
+async function open(preloadLinkCode?: string, preloadLinkPassword?: string) {
 	updateShareInit();
 	mode.value = 'approve';
 	step.value = 1;
@@ -57,7 +59,24 @@ async function open() {
 	}
 	
     drawerModal.value?.trigger()?.open();
-	startPolling();
+	
+	// If preload link code/password provided, switch to link input mode and fill fields
+	if (preloadLinkCode && preloadLinkPassword) {
+		
+		mode.value = 'request';
+		makeRequestMode.value = 'link';
+		step.value = 1;
+		linkCodeInput.value = preloadLinkCode;
+		linkPasswordInput.value = preloadLinkPassword.replace(/-/g, '').replace(/(.{4})/g, '$1-').replace(/-$/, '').toUpperCase();
+		// Auto-submit after a brief delay to let the UI render
+		setTimeout(() => {
+			// handleLinkInput();
+		}, 500);
+	}
+	else {
+		startPolling();
+	}
+	
 }
 
 
@@ -193,6 +212,30 @@ function formatPasswordInput(event: Event) {
 	linkPasswordInput.value = raw.replace(/(.{4})/g, '$1-').replace(/-$/, '').toUpperCase();
 }
 
+const showCopySuccess = ref(false);
+
+async function shareLink() {
+	if (!localLink.value) return;
+	const linkUrl = mainAppUrl + `?shareLinkId=${localLink.value?.code}&pw=${localLink.value?.password}`;
+	try {
+		await Share.share({
+			title: 'Encrypted location sharing with Beacon',
+			text: "Let's share our location with each other",
+			url: linkUrl,
+		});
+	}
+	catch {
+		await navigator.clipboard.writeText(linkUrl);
+		useToast().add({
+			tone: 'success',
+			title: 'Copied to clipboard!'
+		});
+		showCopySuccess.value = true;
+		await wait(3000);
+		showCopySuccess.value = false;
+	}
+}
+
 // receiving device creates share request
 const reciprocateShare = ref(true);
 const shareRequest = ref<ShareRequest | null>();
@@ -250,7 +293,7 @@ watch(() => shareFromPayload.value, () => {
 	if (pollingStart.value || pollTimedOut.value) {
 		startPolling();
 	}
-})
+});
 
 
 function handleInitCodes(codes: Array<string>) {
@@ -405,7 +448,7 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 </script>
 
 <template>
-    <DrawerModal ref="drawerModal" title="New Share" width="28rem">
+    <DrawerModal ref="drawerModal" title="Pair with another device" width="28rem">
 		<Stepper v-if="mode === 'approve'" :value="step">
 			<StepPanels>
 				<StepPanel :value="1">
@@ -444,7 +487,7 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 									<div class="code-box">{{ localLink.password }}</div>
 								</div>
 								<div class="flex-row-center gap-2 text-sm text-color-secondary">
-									<span>Expires: {{ new Date(localLink.expires_at_ms).toLocaleTimeString('en-us', { hour: 'numeric', minute: 'numeric' }) }}</span>
+									<Button text size="small" :icon="`pi pi-${showCopySuccess ? 'check' : 'share-alt'}`" :label="showCopySuccess ? 'Copied' : 'Share'" @click="shareLink" />
 									<div class="flex-grow-1" />
 									<Button text size="small" icon="pi pi-refresh" label="Refresh" @click="refreshLink" />
 								</div>
@@ -562,7 +605,7 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 	background: #eeee;
 	border: 1px solid #ddd;
 	border-radius: 0.5rem;
-	padding: 1rem 1rem 1rem;
+	padding: 0.5rem;
 	text-align: center;
 	font-family: monospace;
 	font-weight: bold;

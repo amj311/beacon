@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import DrawerModal from './utils/DrawerModal.vue';
 import { useSettingsStore } from '@/stores/settings.store';
 import RadioButton from 'primevue/radiobutton';
 import Button from 'primevue/button';
 import { useGeofenceStore } from '@/stores/geofences.store.js';
-import { deviceLog } from '@core/utils/miscUtils.js';
 import { Capacitor } from '@capacitor/core';
 import { useAppStore } from '@/stores/app.store.js';
 
@@ -71,7 +70,7 @@ const fencesModal = ref<InstanceType<typeof DrawerModal> | null>(null);
 			</div>
 
 
-			<div class="flex-column">
+			<div class="flex-column align-items-start">
 				<Button label="Geofences" icon="pi pi-angle-right" iconPos="right" text @click="fencesModal?.trigger()?.open()" />
 			</div>
 
@@ -100,7 +99,7 @@ const fencesModal = ref<InstanceType<typeof DrawerModal> | null>(null);
 
 	<DrawerModal ref="fencesModal" title="Your Geofences" width="28rem">
 		<div class="settings-container flex flex-column gap-4">
-			<div class="flex flex-column p-3 flex-grow-1 overflow-hidden">
+			<div class="flex flex-column p-3 flex-grow-1 overflow-hidden align-items-start">
 				<Button v-for="fence in Array.from(Object.values(useGeofenceStore().geofences))" :label="fence.name" text icon="pi pi-angle-right" iconPos="right" @click="() => useGeofenceStore().startEdit(fence)" />
 			</div>
 

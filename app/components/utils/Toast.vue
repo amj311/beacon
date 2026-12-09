@@ -20,7 +20,7 @@ export type ToastOptions = {
 	okButtonProps?: ButtonProps;
 	cancelButtonProps?: ButtonProps;
 	duration?: number;
-	severity?: 'info' | 'warn' | 'error' | 'success';
+	tone?: 'info' | 'warn' | 'error' | 'success';
 };
 
 // Private store for accessing and managing the prompt state
@@ -114,8 +114,8 @@ export default {
 							<div
 								class="flex flex-column gap-2 bg-white border-1 shadow-2 p-2 pl-3 mb-2 border-round"
 								:style="{
-									borderColor: msg.severity ? `var(--p-message-${msg.severity}-border-color)` : 'var(--p-surface-300)',
-									color: msg.severity ? `var(--p-message-${msg.severity}-color)` : '',
+									borderColor: msg.tone ? `var(--p-message-${msg.tone}-border-color)` : 'var(--p-surface-300)',
+									color: msg.tone ? `var(--p-message-${msg.tone}-color)` : '',
 								}"
 							>
 								<div class="flex align-items-center gap-2">
@@ -160,7 +160,7 @@ export default {
 .toast-container {
 	position: fixed;
 	z-index: 99999;
-	top: 0;
+	top: var(--safe-area-inset-top);
 	width: 100%;
 	height: 0;
 

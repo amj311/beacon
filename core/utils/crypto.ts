@@ -135,6 +135,10 @@ export const CryptoUtils = {
 
 	encryptLocation,
 	decryptLocation,
+
+	encryptWithPassword,
+	decryptWithPassword,
+	
 };
 
 function toBase64url(bytes: Bytes): string {
@@ -560,13 +564,14 @@ function generateLinkCode(): string {
  * password.  Returns a hex string safe to store in a text column.
  *
  * @param payload  Any JSON-serialisable object (e.g. `{ pubKey, expiry }`).
- * @param password  Chosen by the user at link-creation time.
+ * @param providedPassword  Chosen by the user at link-creation time.
  */
 export function encryptWithPassword(
   payload: unknown,
-  password: string,
-): string {
+  providedPassword?: string,
+) {
 
+const password = providedPassword || generateLinkCode();
   if (!password || password.length < 8) {
     throw new Error("Password must be at least 8 characters.");
   }
@@ -593,7 +598,10 @@ export function encryptWithPassword(
     ct,
   );
 
-  return toHex(blob);
+  return {
+	password,
+	encrypted: toHex(blob),
+  };
 }
 
 // ── decrypt (receiver side, runs when the link is opened) ─
@@ -603,7 +611,7 @@ export function encryptWithPassword(
  * Throws on wrong password, tampered blob, or corrupted JSON.
  *
  * @param blobHex  The hex string from the DB column.
- * @param password  The same password the owner chose at creation time.
+ * @param providedPassword  The same password the owner chose at creation time.
  */
 export function decryptWithPassword(
   blobHex: string,
@@ -628,7 +636,7 @@ export function decryptWithPassword(
   const ctWithTag = raw.slice(offset + SALT_LEN + NONCE_LEN);      
   
   // 3 – derive the same key the sender used
-  const key = deriveKey(password, salt);
+	const key = deriveKey(password, salt);
 
   // 4 – AEAD decrypt  (verifies the Poly1305 tag; throws on mismatch)
   let plaintext: Uint8Array;
@@ -660,16 +668,15 @@ export function decryptWithPassword(
 
 
 function generateShareLink(initPayload: ShareInit) {
-	const password = generateLinkCode();
-	const hexed = encryptWithPassword(initPayload, password);
+	const { password, encrypted } = encryptWithPassword(initPayload);
 	const expires_at_iso = time(1, 'hour').fromNow.ms;
-	const code = generateVerificationCode(fromBase64url(hexed));
+	const code = generateVerificationCode(fromBase64url(encrypted));
 
 	const link: ShareLink = {
 		from_device_id: initPayload.fromDeviceId,
 		expires_at_ms: expires_at_iso,
 		code,
-		payload: hexed,
+		payload: encrypted,
 	}
 	return {
 		password,

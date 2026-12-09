@@ -11,18 +11,20 @@ import LoginForm from './components/LoginForm.vue';
 import MapView from './views/MapView.vue';
 import ShareEditDrawer from './components/ShareEditDrawer.vue';
 import { useMapStore } from './stores/map.store.js';
-import request, { baseURL } from './services/request';
-import { deviceLog } from '@core/utils/miscUtils';
+import request, { baseApiUrl } from './services/request';
+import { deviceLog, wait } from '@core/utils/miscUtils';
 import { CapacitorApkInstaller, type InstallPermissionResult } from './utils/apkInstaller';
 import { Capacitor } from '@capacitor/core';
 import { useAppStore } from './stores/app.store';
 import DrawerModal from './components/utils/DrawerModal.vue';
+import { storeShareLinkParams } from './services/shareLinkService';
 
 const userStore = useUserStore();
 const sessionInterval = setInterval(userStore.loadSessionData, time(1, 'minute').ms);
 
 const waitingForAuth = ref(true);
-const waitingForIcons = ref(true);
+const waitingForFonts = ref(true);
+const waitingForShareLinkCheck = ref(true);
 const waitingForUpdateCheck = ref(true);
 const apkUpdatePrompt = ref<InstanceType<typeof DrawerModal> | null>(null);
 const installPermissionModal = ref<InstanceType<typeof DrawerModal> | null>(null);
@@ -31,6 +33,7 @@ const apkUpdateUrgent = ref(false);
 const apkUpdateLoading = ref(false);
 const apkUpdatePromptMessage = ref('');
 let installPermissionListener: { remove: () => Promise<void> } | undefined;
+
 setTimeout(() => {
 	waitingForAuth.value = false;
 }, 1000); // wait for 1 second before showing the app
@@ -104,7 +107,7 @@ async function triggerApkInstall(): Promise<'started' | 'permission-required' | 
 }
 
 async function installLatestApk() {
-	const result = await CapacitorApkInstaller.installApk({ apkUrl: baseURL + '/downloads/android/latest' });
+	const result = await CapacitorApkInstaller.installApk({ apkUrl: baseApiUrl + '/downloads/android/latest' });
 	deviceLog('APK install result', JSON.stringify(result));
 }
 
@@ -145,22 +148,64 @@ async function onInstallPermissionResult({ granted }: InstallPermissionResult) {
 	installPermissionModal.value?.trigger()?.open();
 }
 
+// Update check
 onMounted(async () => {
-	installPermissionListener = await CapacitorApkInstaller.addListener(
-		'installPermissionResult',
-		onInstallPermissionResult,
-	);
-	await checkForUpdates();
+	if (Capacitor.isNativePlatform()) {
+		installPermissionListener = await CapacitorApkInstaller.addListener(
+			'installPermissionResult',
+			onInstallPermissionResult,
+		);
+		await checkForUpdates();
+	}
 	waitingForUpdateCheck.value = false;
 });
 
-const waiting = computed(() => waitingForAuth.value && waitingForUpdateCheck.value);
+// Share link check
+onMounted(async () => {
+	await wait(200);
+	storeShareLinkParams();
+	waitingForShareLinkCheck.value = false;
+});
+
+// Wait for fonts
+onMounted(async () => {
+	// ── Stage 1: ensure the CSS file itself is loaded ──
+	// Without this, the @font-face rules aren't registered yet,
+	// so document.fonts.* will resolve immediately (0 pending fonts).
+	const link = document.querySelector('link[href*="fonts.googleapis.com"]') as any;
+
+	console.log(link);
+	link.addEventListener('load', console.log)
+
+	// await new Promise<void>((resolve, reject) => {
+	// 	if (!link) return reject(new Error('Font link not found'));
+	// 	// link.complete is true for synchronously-loaded stylesheets
+	// 	if (link.complete || link.readyState === 'complete') return resolve();
+	// 	link.addEventListener('load', resolve, { once: true });
+	// 	link.addEventListener('error', reject, { once: true });
+	// });
+
+	console.log('here')
+
+	waitingForFonts.value = false;
+
+	// ── Stage 2: ensure the actual .woff2 file is downloaded ──
+	// document.fonts.load() triggers the download and resolves when
+	// the font is decoded and available for rendering.
+	await document.fonts.load('48px "Material Symbols Rounded"');
+
+	// Belt-and-suspenders: flush any remaining pending loads
+	// (other weight/axis variants, secondary font faces, etc.)
+	await document.fonts.ready;
+
+	waitingForFonts.value = false;
+});
+
+const waiting = computed(() => waitingForAuth.value || waitingForUpdateCheck.value || waitingForShareLinkCheck.value || waitingForFonts.value);
 
 </script>
 
 <template>
-	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" @load="waitingForIcons = false" />
-
 	<!-- Message styles used for Toast are not bundled unless the component is used somewhere -->
 	<Message severity="info" style="display: none;" />
 
@@ -196,6 +241,11 @@ const waiting = computed(() => waitingForAuth.value && waitingForUpdateCheck.val
 			<p v-if="apkUpdatePromptMessage" role="status">{{ apkUpdatePromptMessage }}</p>
 			<p v-else-if="apkUpdateUrgent">A required update is available. Update Beacon now to continue using the app.</p>
 			<p v-else>A new version of Beacon is available. Would you like to update now?</p>
+
+			<p>
+				<i class="pi pi-info-circle"/>
+				If you need to uninstall the app, make sure you log in and back up your data first.
+			</p>
 			<div class="flex justify-content-end gap-2">
 				<Button v-if="!apkUpdateUrgent" label="Later" severity="secondary" text :disabled="apkUpdateLoading" @click="cancelApkUpdate" />
 				<Button

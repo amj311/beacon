@@ -18,6 +18,8 @@
     "local-prod": "docker compose -f docker-compose-prod-local.yml up -d --build --force-recreate > /dev/null"
   },
   "dependencies": {
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/filesystem": "^9.0.0",
     "@capacitor/share": "^9.0.2",
     "@fastify/cors": "^11.0.1",
     "@fastify/static": "^8.2.0",
@@ -32,6 +34,7 @@
     "dotenv": "^16.3.1",
     "fastify": "^5.0.0",
     "firebase-admin": "^11.10.1",
+    "jszip": "^3.10.2",
     "micro-ed25519-hdkey": "^0.1.2",
     "prisma": "^6.19.0",
     "tsx": "^4.20.1",
