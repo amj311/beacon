@@ -441,7 +441,7 @@ async function doCompleteAndEdit({ shareFromApprover, shareFromRequester }) {
 	setTimeout(async () => {
 		drawerModal.value?.trigger()?.close();
 		await wait(100);
-		router.push('/selected/'+otherDeviceId);
+		router.push('/select/'+otherDeviceId);
 	}, 1000);
 }
 
