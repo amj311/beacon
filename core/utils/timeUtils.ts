@@ -35,7 +35,7 @@ export function ago(timestamp: number): string {
 	if (timeSince < M_MS) return 'a few seconds ago';
 	if (timeSince < M_MS * 5) return 'a few minutes ago';
 	if (timeSince <= H_MS) return Math.floor(timeSince / M_MS) + ' minutes ago';
-	if (timeSince < 2 * H_MS) return Math.floor(timeSince / H_MS) + '1 hour ago';
+	if (timeSince < 2 * H_MS) return '1 hour ago';
 	if (timeSince <= D_MS) return Math.floor(timeSince / H_MS) + ' hours ago';
 	if (timeSince < D_MS * 2) return '1 day ago';
 	if (timeSince <= W_MS) return Math.floor(timeSince / D_MS) + ' days ago';

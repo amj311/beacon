@@ -52,9 +52,6 @@ onBeforeRouteLeave(async () => {
 
 async function checkAndOpenShareLinkDrawer() {
 	const params = getStoredParams();
-	console.log(getStoredParams())
-	console.log(getStoredParams())
-	console.log(getStoredParams())
 	const id = typeof params?.shareLinkId === 'string' ? params?.shareLinkId : undefined;
 	const pw = typeof params?.shareLinkPassword === 'string' ? params?.shareLinkPassword : undefined;
 	if (id && pw && isLoggedIn.value) {

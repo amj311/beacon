@@ -71,7 +71,7 @@ const fencesModal = ref<InstanceType<typeof DrawerModal> | null>(null);
 
 
 			<div class="flex-column align-items-start">
-				<Button label="Geofences" icon="pi pi-angle-right" iconPos="right" text @click="fencesModal?.trigger()?.open()" />
+				<Button label="Fences" icon="pi pi-angle-right" iconPos="right" text @click="fencesModal?.trigger()?.open()" />
 			</div>
 
 

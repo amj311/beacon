@@ -72,6 +72,6 @@ export async function geoToTimelineNode(position: Position | GeolocationPosition
 		longitude: position.coords.longitude,
 		speed: position.coords.speed,
 		accuracy: position.coords.accuracy,
-		cityString: (await reverseGeocode(position.coords))?.format('town, state'),
+		cityString: (await reverseGeocode(position.coords))?.format(['town','city','village'], 'state'),
 	}
 }

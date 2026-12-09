@@ -22,7 +22,7 @@ import { Geolocation } from '@capacitor/geolocation';
 import { CryptoUtils } from '@core/utils/crypto';
 import { Capacitor } from '@capacitor/core';
 import { StorageKeys, StorageService } from '@/services/StorageService';
-import { distanceInMeters, type Coords } from '@core/utils/geoUtils';
+import { distanceInMeters, geoToTimelineNode, type Coords } from '@core/utils/geoUtils';
 import request from '@/services/request';
 import { reverseGeocode } from '@/utils/reverseGeocode';
 import { peek } from '@core/utils/miscUtils';
@@ -398,14 +398,7 @@ async function publishNewLocation(newPos: GeolocationPosition) {
 
 	// confirm successful publish before saving this location
 	try {
-		const payload: TimelineNode = {
-			timestamp: newPos.timestamp,
-			latitude: newPos.coords.latitude,
-			longitude: newPos.coords.longitude,
-			speed: newPos.coords.speed,
-			accuracy: newPos.coords.accuracy,
-			cityString: (await reverseGeocode(newPos.coords))?.format('town, state'),
-		}
+		const payload = await geoToTimelineNode(newPos);
 		for (const share of useShareStore().sharedFromDevice) {
 			const encrypted = CryptoUtils.encryptLocation(
 				CryptoUtils.base64urlToBytes(share.config.groupKey),
