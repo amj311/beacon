@@ -5,7 +5,6 @@ capgo.app
 
 ```bash
 
-
 npm install @capgo/capacitor-updater
 npx cap sync
 
