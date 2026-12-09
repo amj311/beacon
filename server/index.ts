@@ -46,11 +46,7 @@ function semVerDiff(lower: string, higher: string) {
 
 // Let apps know when OTA update is available
 app.post('/api/updates/check', async (request, reply) => {
-	console.log(request.body)
 	const { version_name: deviceBundleVersion, version_build: nativeVersion } = request.body as any;
-	const bundleLatest = parseSemVer(version.bundleLatest);
-	const deviceBundle = parseSemVer(deviceBundleVersion);
-	const native = parseSemVer(nativeVersion);
 
 	if (semVerDiff(nativeVersion, version.androidLatest) === 'major') {
 		return {
@@ -68,15 +64,12 @@ app.post('/api/updates/check', async (request, reply) => {
 
 	// All other cases just notify most recent version
 	const bundleUrl = request.protocol + '://' + request.host + `/api/downloads/bundle/${version.bundleLatest}`;
-	console.log(bundleUrl);
 
 	const manifestPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/${version.bundleLatest}__manifest.json`);
 	const { default: versionManifest } = await import(manifestPath);
-	console.log(versionManifest)
 
 	return {
 		url: bundleUrl,
-		// version: version.bundleLatest,
 		"version": version.bundleLatest,
 		"checksum": versionManifest.checksum,
 		"session_key": versionManifest.session_key,
@@ -85,7 +78,7 @@ app.post('/api/updates/check', async (request, reply) => {
 
 // Serve the APK copied to the production host by deploy.sh.
 app.get('/api/downloads/android/latest', (request, reply) => {
-	const apkPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), '/android-latest.apk');
+	const apkPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/android-${version.androidLatest}.apk`);
 	console.log("getting apk", apkPath)
 	if (!existsSync(apkPath)) {
 		return reply.status(404).send({ message: 'Android app download is not available' });
@@ -93,7 +86,7 @@ app.get('/api/downloads/android/latest', (request, reply) => {
 
 	return reply
 		.type('application/vnd.android.package-archive')
-		.header('Content-Disposition', 'attachment; filename="beacon-android.apk"')
+		.header('Content-Disposition', `attachment; filename="beacon-android-${version.androidLatest}.apk"`)
 		.send(createReadStream(apkPath));
 });
 
