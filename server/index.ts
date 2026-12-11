@@ -78,7 +78,7 @@ app.post('/api/updates/check', async (request, reply) => {
 
 // Serve the APK copied to the production host by deploy.sh.
 app.get('/api/downloads/android/latest', (request, reply) => {
-	const apkPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/android-${version.androidLatest}.apk`);
+	const apkPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/${version.androidLatest}__android.apk`);
 	console.log("getting apk", apkPath)
 	if (!existsSync(apkPath)) {
 		return reply.status(404).send({ message: 'Android app download is not available' });
