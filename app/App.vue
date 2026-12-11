@@ -18,6 +18,7 @@ import { Capacitor } from '@capacitor/core';
 import { useAppStore } from './stores/app.store';
 import DrawerModal from './components/utils/DrawerModal.vue';
 import { storeShareLinkParams } from './services/shareLinkService';
+import Icon from './components/utils/Icon.vue';
 
 const userStore = useUserStore();
 const sessionInterval = setInterval(userStore.loadSessionData, time(1, 'minute').ms);
@@ -276,6 +277,12 @@ const waiting = computed(() => waitingForAuth.value || waitingForUpdateCheck.val
 	</DrawerModal>
 	<PromptModal />
 	<Snackbar />
+
+	<!-- kickoff assets loading -->
+	<div class="opacity-0">
+		<Icon source_id="😁" />
+		<Icon source_id="commit" />
+	</div>
 </template>
 
 <style scoped>

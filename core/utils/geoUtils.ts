@@ -2,6 +2,7 @@ import { reverseGeocode } from "@/utils/reverseGeocode";
 import { Capacitor } from "@capacitor/core";
 import { Geolocation, type Position } from "@capacitor/geolocation";
 import type { TimelineNode } from "@core/models/LocationShare";
+import axios from "axios";
 
 const EARTH_RADIUS_METERS = 6_371_000;
 
@@ -73,5 +74,23 @@ export async function geoToTimelineNode(position: Position | GeolocationPosition
 		speed: position.coords.speed,
 		accuracy: position.coords.accuracy,
 		cityString: (await reverseGeocode(position.coords))?.format(['town','city','village'], 'state'),
+	}
+}
+
+
+
+export async function getPathBetweenWaypoints(waypoints: Array<Coords>): Promise<Array<Coords> | null> {
+	try {
+		const path = waypoints.map(coords => `${coords.longitude},${coords.latitude}`).join(';');
+		const { data } = await axios.get(`https://osrm.simplyoliveapps.com/route/v1/driving/${path}?steps=true&overview=full&geometries=geojson`)
+		console.log(data);
+		if (data.code === "Ok" && data.routes[0]) {
+			return data.routes[0].geometry.coordinates.map(([longitude, latitude]) => ({ latitude, longitude }));
+		}
+		return null;
+	}
+	catch (e) {
+		console.log("Failed to get path", e);
+		throw e;
 	}
 }

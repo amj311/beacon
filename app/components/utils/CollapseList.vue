@@ -20,9 +20,11 @@ const shownItems = computed(() => {
 			<slot :item="item" :index="index">{{ item }}</slot>
 		</template>
 		<div v-if="items.length > max" class="text-center p-2 cursor-pointer" @click="expand = !expand">
-			<Button text>
-				{{ expand ? 'Show Less' : `Show All (${items.length})` }}
-			</Button>
+			<slot name="button" :expand="expand">
+				<Button text>
+					{{ expand ? 'Show Less' : `Show All (${items.length})` }}
+				</Button>
+			</slot>
 		</div>
 	</div>
 </template>

@@ -6,15 +6,41 @@ import { CryptoUtils } from '@core/utils/crypto';
 import { useRouter } from 'vue-router';
 import { reverseGeocode } from '@/utils/reverseGeocode';
 import { useShareStore } from './shares.store';
-import { distanceInMeters } from '@core/utils/geoUtils';
+import { distanceInMeters, type Coords } from '@core/utils/geoUtils';
 
-
+export type AlertConfig = {
+	geofence_id: string,
+	/**
+	 * If set, leaving the first place starts tracking them until they reach the destination
+	 */
+	destinations: Array<{
+		// TODO how to know if someone is leaving this place but NOT going to the destination?
+		// Allow UI to cancel destination
+		geofence_id: string,
+		// potentially log various routes from A to B.
+		// If there is a route, following it will trigger the destination
+		// If there are multiple, it will detect which is being followed
+		routes: Array<{
+			/** If there are multiple routes a name will help identify them */
+			name?: string,
+			/**
+			 * Describes the path as computed between waypoints with various settings
+			 * The very first in the list uses the alert fence as its starting point
+			 */
+			segments: Array<{
+				startingWaypoint?: Coords,
+				useStraightToNext?: boolean,
+				pathToNext: Array<Coords>,
+			}>,
+		}>,
+	}>,
+}
 
 export const useGeofenceStore = defineStore('Geofence', () => {
 	const router = useRouter();
 	
 	const geofences = ref<Record<string, Geofence>>({});
-	const alerts = ref<Record<string, Array<string>>>({}); // geofence ids by device id or "everyone"
+	const alerts = ref<Record<string, Array<AlertConfig>>>({}); // deviceId -> AlertConfig
 	const isLoading = ref(true);
 	const editingGeofence = ref<Geofence>();
 
@@ -86,45 +112,56 @@ export const useGeofenceStore = defineStore('Geofence', () => {
 		upsertGeofence,
 
 		getDeviceAlerts(deviceId: string) {
-			const everyoneAlerts = alerts.value['EVERYONE'] || [];
-			const deviceAlerts = alerts.value[deviceId] || [];
-			return [
-				...everyoneAlerts.map(geofenceId => ({ isEveryone: true, geofenceId })),
-				...deviceAlerts.map(geofenceId => ({ geofenceId })),
-			];
+			// const everyoneAlerts = alerts.value['EVERYONE'] || [];
+			return alerts.value[deviceId] || [];
 		},
 
 		getFenceAlerts(geofenceId: string) {
 			return {
-				isEveryone: alerts.value['EVERYONE']?.some(id => id === geofenceId),
-				devices: Array.from(Object.entries(alerts.value)).filter(([id, fenceIds]) => id !== 'EVERYONE' && fenceIds.some(fenceId => fenceId === geofenceId))
+				// isEveryone: alerts.value['EVERYONE']?.some(alert => alert.geofence_id === geofenceId),
+				devices: Array.from(Object.entries(alerts.value)).filter(([id, alerts]) => alerts.some(alerts => alerts.geofence_id === geofenceId))
 			}
 		},
 
-		async toggleAlertEveryone(geofenceId: string) {
-			const isOn = alerts.value['EVERYONE']?.some(id => id === geofenceId);
-			if (isOn) {
-				// remove
-				alerts.value['EVERYONE'] = alerts.value['EVERYONE'].filter(id => id !== geofenceId);
-				await saveAlerts();
-			}
-			else {
-				// add
-				alerts.value['EVERYONE'] = [...(alerts.value['EVERYONE'] || []), geofenceId]
-				await saveAlerts();
-			}
-		},
+		// async toggleAlertEveryone(geofenceId: string) {
+		// 	const isOn = alerts.value['EVERYONE']?.some(alert => alert.geofence_id === geofenceId);
+		// 	if (isOn) {
+		// 		// remove
+		// 		alerts.value['EVERYONE'] = alerts.value['EVERYONE'].filter(alert => alert.geofence_id !== geofenceId);
+		// 		await saveAlerts();
+		// 	}
+		// 	else {
+		// 		// add
+		// 		alerts.value['EVERYONE'] = [...(alerts.value['EVERYONE'] || []), { geofence_id: geofenceId }]
+		// 		await saveAlerts();
+		// 	}
+		// },
 
 		async toggleDeviceAlert(deviceId: string, geofenceId: string) {
-			const isOn = alerts.value[deviceId]?.some(id => id === geofenceId);
+			if (!alerts.value[deviceId]) alerts.value[deviceId] = [];
+			const isOn = alerts.value[deviceId].some(alert => alert.geofence_id === geofenceId);
 			if (isOn) {
 				// remove
-				alerts.value[deviceId] = alerts.value[deviceId].filter(id => id !== geofenceId);
+				alerts.value[deviceId] = alerts.value[deviceId].filter(alert => alert.geofence_id !== geofenceId);
 				await saveAlerts();
 			}
 			else {
 				// add
-				alerts.value[deviceId] = [...(alerts.value[deviceId] || []), geofenceId]
+				alerts.value[deviceId] = alerts.value[deviceId].concat({ geofence_id: geofenceId, destinations: [] })
+				await saveAlerts();
+			}
+		},
+
+		async updateAlert(deviceId: string, alert: AlertConfig) {
+			const existingIdx = alerts.value[deviceId].findIndex(a => a.geofence_id === alert.geofence_id);
+			if (existingIdx > -1) {
+				// update
+				alerts.value[deviceId][existingIdx] = alert;
+				await saveAlerts();
+			}
+			else {
+				// add
+				alerts.value[deviceId] = alerts.value[deviceId].concat(alert);
 				await saveAlerts();
 			}
 		},
