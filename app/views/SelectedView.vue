@@ -19,7 +19,7 @@ import { useToast } from '@/components/utils/Toast.vue';
 import Icon from '@/components/utils/Icon.vue';
 import axios from 'axios';
 import L from 'leaflet';
-import { distanceInMeters, getPathBetweenWaypoints, type Coords } from '@core/utils/geoUtils';
+import { distanceInMeters, geometricCenter, getPathBetweenWaypoints, type Coords } from '@core/utils/geoUtils';
 import CollapseList from '@/components/utils/CollapseList.vue';
 
 const router = useRouter();
@@ -34,11 +34,11 @@ function loadDeviceAlerts() {
 }
 
 // in/out animation
-const isIn = ref(false);
+const isOnRoute = ref(false);
 onMounted(async () => {
 	await nextTick();
 	await wait(100);
-	isIn.value = true;
+	isOnRoute.value = true;
 
 	useMapStore().setHandler({
 		onClick() {
@@ -50,7 +50,7 @@ onMounted(async () => {
 });
 
 onBeforeRouteLeave(async (newRoute) => {
-	isIn.value = false;
+	isOnRoute.value = false;
 	await wait(300);
 
 	useMapStore().clearHandler();
@@ -145,7 +145,7 @@ let routesLayer = L.layerGroup();
 async function enterEditDestination(alert: AlertConfig, destination: typeof alert['destinations'][0]) {
 	editingAlert.value = alert;
 	draftDestination.value = jsonCopy(destination);
-	useMapStore().centerOn(useGeofenceStore().geofences[alert.geofence_id]);
+	useMapStore().centerOn(geometricCenter([useGeofenceStore().geofences[alert.geofence_id], useGeofenceStore().geofences[destination.geofence_id]]));
 	useMapStore().setHandler({
 		onClick(e) {
 		}
@@ -448,7 +448,7 @@ function endDestinationEdit() {
 	})
 }
 
-const hidden = computed(() => !isIn.value || draftDestination.value);
+const showMainCard = computed(() => !isOnRoute.value || draftDestination.value);
 
 
 watch(() => share.value?.lastPos, (coords) => {
@@ -462,7 +462,7 @@ watch(() => share.value?.lastPos, (coords) => {
 
 
 <template>
-	<div class="card-wrapper" :class="{ isIn: !hidden, expanded }" v-if="share">
+	<div class="card-wrapper" :class="{ isIn: !showMainCard, expanded }" v-if="share">
 		<!-- top -->
 		<div
 			class="flex-row-center gap-2 w-full"
@@ -614,10 +614,10 @@ watch(() => share.value?.lastPos, (coords) => {
 	border-radius: 1rem;
 	background: #fff;
 
-	translate: 0 calc(100% + 2rem);
+	translate: 0 calc(100% + 2rem + var(--safe-area-inset-bottom));
 	transition: 300ms;
 
-	&.isIn:not(&.hidden) {
+	&.isIn {
 		translate: 0 0;
 	}
 

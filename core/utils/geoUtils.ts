@@ -94,3 +94,13 @@ export async function getPathBetweenWaypoints(waypoints: Array<Coords>): Promise
 		throw e;
 	}
 }
+
+
+export function geometricCenter(points: Array<Coords>): Coords {
+	const totalLat = points.reduce((sum, point) => sum + point.latitude, 0);
+	const totalLon = points.reduce((sum, point) => sum + point.longitude, 0);
+	return {
+		latitude: totalLat / points.length,
+		longitude: totalLon / points.length,
+	}
+}

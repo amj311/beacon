@@ -165,7 +165,7 @@ export const AuthService = {
 
 			return response.data.data;
 		} catch (error: any) {
-			console.error('requestChallenge error:', error);
+			deviceLog('requestChallenge error:', error);
 			throw new Error(error.response?.data?.message || 'Failed to request challenge');
 		}
 	},
@@ -232,7 +232,7 @@ export const AuthService = {
 			this.setSession(session);
 			return session;
 		} catch (error: any) {
-			console.error('authenticateWithChallenge error:', error);
+			deviceLog('authenticateWithChallenge error:', error);
 			throw new Error(error.response?.data?.message || 'Challenge authentication failed');
 		}
 	},
