@@ -7,7 +7,7 @@ const config: CapacitorConfig = {
   appName: 'Beacon',
   webDir: 'dist',
   server: {
-    androidScheme: 'http'
+    androidScheme: 'https'
   },
   plugins: {
     extConfig: {},
