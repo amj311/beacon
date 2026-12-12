@@ -63,19 +63,31 @@ app.post('/api/updates/check', async (request, reply) => {
 		}
 	}
 
-	// All other cases just notify most recent version
-	const protocol = (request.headers['x-forwarded-proto'] as string) || 'https';
-	const bundleUrl = protocol + '://' + request.host + `/api/downloads/bundle/${version.bundleLatest}`;
-
-	const manifestPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/${version.bundleLatest}__manifest.json`);
-	const { default: versionManifest } = await import(manifestPath);
+	// Minor version diff indicates optional apk upgrade
+	if (semVerDiff(nativeVersion, version.androidLatest) === 'patch') {
+		return {
+			updateApk: true,
+		}
+	}
 
 	return {
-		url: bundleUrl,
-		"version": version.bundleLatest,
-		"checksum": versionManifest.checksum,
-		"session_key": versionManifest.session_key,
+		updateApk: false,
 	}
+
+	// capacitor never got over https issues. every update is now an apk update.
+	// // All other cases just notify most recent version
+	// const protocol = (request.headers['x-forwarded-proto'] as string) || 'https';
+	// const bundleUrl = protocol + '://' + request.host + `/api/downloads/bundle/${version.bundleLatest}`;
+
+	// const manifestPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/${version.bundleLatest}__manifest.json`);
+	// const { default: versionManifest } = await import(manifestPath);
+
+	// return {
+	// 	url: bundleUrl,
+	// 	"version": version.bundleLatest,
+	// 	"checksum": versionManifest.checksum,
+	// 	"session_key": versionManifest.session_key,
+	// }
 });
 
 // Serve the APK copied to the production host by deploy.sh.
