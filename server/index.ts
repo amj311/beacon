@@ -63,7 +63,8 @@ app.post('/api/updates/check', async (request, reply) => {
 	}
 
 	// All other cases just notify most recent version
-	const bundleUrl = request.protocol + '://' + request.host + `/api/downloads/bundle/${version.bundleLatest}`;
+	const protocol = (request.headers['x-forwarded-proto'] as string) || request.protocol;
+	const bundleUrl = protocol + '://' + request.host + `/api/downloads/bundle/${version.bundleLatest}`;
 
 	const manifestPath = path.join(__dirname, (process.env.BUNDLES_PATH || '../downloads'), `/${version.bundleLatest}__manifest.json`);
 	const { default: versionManifest } = await import(manifestPath);
