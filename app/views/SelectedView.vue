@@ -145,7 +145,10 @@ let routesLayer = L.layerGroup();
 async function enterEditDestination(alert: AlertConfig, destination: typeof alert['destinations'][0]) {
 	editingAlert.value = alert;
 	draftDestination.value = jsonCopy(destination);
-	useMapStore().centerOn(geometricCenter([useGeofenceStore().geofences[alert.geofence_id], useGeofenceStore().geofences[destination.geofence_id]]));
+	useMapStore().map?.map?.fitBounds([
+		[useGeofenceStore().geofences[alert.geofence_id].latitude, useGeofenceStore().geofences[alert.geofence_id].longitude],
+		[useGeofenceStore().geofences[destination.geofence_id].latitude, useGeofenceStore().geofences[destination.geofence_id].longitude],
+	]);
 	useMapStore().setHandler({
 		onClick(e) {
 		}

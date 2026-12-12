@@ -18,7 +18,9 @@ function setDraft() {
 	const storeFence = useGeofenceStore().editingGeofence;
 	editingFence.value = storeFence ? { ...storeFence } : { radius_m: 100 };
 	if (storeFence) {
-		useMapStore().centerOn(storeFence);
+		// compute the bounds of the area
+		const center = L.latLng(storeFence.latitude, storeFence.longitude);
+		useMapStore().map?.map?.fitBounds(center.toBounds(storeFence.radius_m), { padding: [ 100, 100 ]});
 	}
 }
 
